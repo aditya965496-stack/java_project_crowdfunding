@@ -6,10 +6,13 @@ import com.crowdfund.entity.User;
 import com.crowdfund.security.AuthenticatedUser;
 import com.crowdfund.service.ContributionService;
 import com.crowdfund.ui.common.MainLayout;
+import com.crowdfund.ui.common.UiComponents;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.Div;
-import com.vaadin.flow.component.html.H2;
 import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.PageTitle;
@@ -29,90 +32,101 @@ public class ContributorDashboardView extends VerticalLayout {
 
     public ContributorDashboardView(ContributionService contributionService,
                                     AuthenticatedUser authenticatedUser) {
-        setPadding(true);
-        setSpacing(true);
+        UiComponents.configureDashboardLayout(this);
 
         User contributor = authenticatedUser.get().orElseThrow();
-        H2 heading = new H2("Welcome, " + contributor.getName());
-        heading.getStyle().set("margin-top", "0");
+        VerticalLayout titleBlock = UiComponents.createPageHeader(
+                "Contributor Overview",
+                "Verified pledges and supported campaigns for " + contributor.getName()
+        );
+
+        Button browseBtn = new Button("Browse campaigns",
+                e -> getUI().ifPresent(ui -> ui.navigate("contributor/browse")));
+        browseBtn.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+
+        HorizontalLayout headerRow = new HorizontalLayout(titleBlock, browseBtn);
+        headerRow.setWidthFull();
+        headerRow.setJustifyContentMode(FlexComponent.JustifyContentMode.BETWEEN);
+        headerRow.setDefaultVerticalComponentAlignment(FlexComponent.Alignment.CENTER);
+        headerRow.setSpacing(false);
+        headerRow.getStyle().set("flex-wrap", "wrap").set("gap", "16px");
 
         BigDecimal totalContributed = contributionService.totalByContributor(contributor);
         List<Contribution> contributions = contributionService.findByContributor(contributor);
         List<Campaign> supported = contributionService.campaignsSupportedBy(contributor);
 
         HorizontalLayout stats = new HorizontalLayout(
-                createCard("Total Contributed", "₹" + totalContributed.toPlainString(), "#E91E63"),
-                createCard("Contributions", String.valueOf(contributions.size()), "var(--lumo-primary-color)"),
-                createCard("Campaigns Supported", String.valueOf(supported.size()), "#4CAF50")
+                UiComponents.createStatCard("Total contributed", "₹" + totalContributed.toPlainString(), UiComponents.COLOR_ACCENT),
+                UiComponents.createStatCard("Contributions", String.valueOf(contributions.size())),
+                UiComponents.createStatCard("Campaigns supported", String.valueOf(supported.size()))
         );
         stats.setWidthFull();
-        stats.getStyle().set("flex-wrap", "wrap");
+        stats.setSpacing(false);
+        stats.getStyle().set("flex-wrap", "wrap").set("gap", "16px");
 
-        // Supported campaigns
-        H3 campaignsHeader = new H3("Campaigns You Support");
+        H3 campaignsHeader = new H3("Supported campaigns");
+        campaignsHeader.getStyle()
+                .set("margin", "8px 0 0 0")
+                .set("font-size", "16px")
+                .set("font-weight", "500")
+                .set("color", UiComponents.COLOR_TEXT_PRIMARY);
+
         VerticalLayout campaignList = new VerticalLayout();
         campaignList.setPadding(false);
+        campaignList.setSpacing(false);
+        campaignList.getStyle().set("gap", "12px");
 
         if (supported.isEmpty()) {
-            campaignList.add(new Span("You haven't supported any campaigns yet. Browse active campaigns to get started!"));
+            campaignList.add(UiComponents.createEmptyState(
+                    "You have not supported any campaigns yet. Browse active campaigns to make a contribution.",
+                    "Browse campaigns",
+                    () -> getUI().ifPresent(ui -> ui.navigate("contributor/browse"))
+            ));
         } else {
             for (Campaign c : supported) {
                 Div card = new Div();
                 card.getStyle()
-                        .set("background", "var(--lumo-base-color)")
-                        .set("border-radius", "var(--lumo-border-radius-l)")
-                        .set("padding", "var(--lumo-space-m)")
-                        .set("box-shadow", "var(--lumo-box-shadow-s)")
-                        .set("width", "100%");
+                        .set("background", UiComponents.COLOR_SURFACE)
+                        .set("border", "1px solid " + UiComponents.COLOR_HAIRLINE)
+                        .set("border-radius", "12px")
+                        .set("padding", "20px 24px")
+                        .set("box-shadow", "0 1px 2px rgba(0, 0, 0, 0.04)")
+                        .set("width", "100%")
+                        .set("box-sizing", "border-box");
 
                 H3 title = new H3(c.getTitle());
-                title.getStyle().set("margin", "0 0 var(--lumo-space-xs) 0");
+                title.getStyle()
+                        .set("margin", "0")
+                        .set("font-size", "16px")
+                        .set("font-weight", "500")
+                        .set("color", UiComponents.COLOR_TEXT_PRIMARY);
+
+                Span statusBadge = new Span(c.getStatus().name());
+                statusBadge.getElement().getThemeList().add("badge small");
+
+                HorizontalLayout cardTop = new HorizontalLayout(title, statusBadge);
+                cardTop.setWidthFull();
+                cardTop.setJustifyContentMode(FlexComponent.JustifyContentMode.BETWEEN);
+                cardTop.setDefaultVerticalComponentAlignment(FlexComponent.Alignment.CENTER);
+                cardTop.setPadding(false);
 
                 int progress = c.getProgressPercentage();
-                Div progressBar = new Div();
-                progressBar.getStyle()
-                        .set("background", "var(--lumo-contrast-10pct)")
-                        .set("border-radius", "4px")
-                        .set("height", "6px")
-                        .set("margin", "var(--lumo-space-xs) 0");
-                Div fill = new Div();
-                fill.getStyle()
-                        .set("background", "var(--lumo-primary-color)")
-                        .set("border-radius", "4px")
-                        .set("height", "100%")
-                        .set("width", Math.min(progress, 100) + "%");
-                progressBar.add(fill);
+                Div progressBar = UiComponents.createProgressBar(progress, "8px");
+                progressBar.getStyle().set("margin", "12px 0");
 
                 Span info = new Span("₹" + c.getRaisedAmount().toPlainString()
-                        + " / ₹" + c.getGoalAmount().toPlainString()
-                        + " • " + c.getStatus().name());
+                        + " of ₹" + c.getGoalAmount().toPlainString()
+                        + " (" + progress + "% funded)");
                 info.getStyle()
-                        .set("font-size", "var(--lumo-font-size-s)")
-                        .set("color", "var(--lumo-secondary-text-color)");
+                        .set("font-size", "13px")
+                        .set("color", UiComponents.COLOR_TEXT_SECONDARY)
+                        .set("font-variant-numeric", "tabular-nums");
 
-                card.add(title, progressBar, info);
+                card.add(cardTop, progressBar, info);
                 campaignList.add(card);
             }
         }
 
-        add(heading, stats, campaignsHeader, campaignList);
-    }
-
-    private Div createCard(String label, String value, String color) {
-        H3 val = new H3(value);
-        val.getStyle().set("margin", "0").set("color", color).set("font-size", "1.5em");
-        Span lbl = new Span(label);
-        lbl.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
-        Div card = new Div(val, lbl);
-        card.getStyle()
-                .set("background", "var(--lumo-base-color)")
-                .set("border-radius", "var(--lumo-border-radius-l)")
-                .set("padding", "var(--lumo-space-l)")
-                .set("box-shadow", "var(--lumo-box-shadow-s)")
-                .set("min-width", "150px")
-                .set("flex", "1")
-                .set("text-align", "center");
-        return card;
+        add(headerRow, stats, campaignsHeader, campaignList);
     }
 }

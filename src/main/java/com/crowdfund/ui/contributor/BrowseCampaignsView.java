@@ -8,9 +8,11 @@ import com.crowdfund.service.ContributionService;
 import com.crowdfund.service.FileUploadService;
 import com.crowdfund.service.SystemSettingService;
 import com.crowdfund.ui.common.MainLayout;
+import com.crowdfund.ui.common.UiComponents;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
+import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.GridVariant;
@@ -55,6 +57,7 @@ public class BrowseCampaignsView extends VerticalLayout {
     private final AuthenticatedUser authenticatedUser;
     private final Grid<Campaign> grid = new Grid<>(Campaign.class, false);
     private final TextField searchField = new TextField();
+    private final ComboBox<String> categoryFilter = new ComboBox<>();
 
     public BrowseCampaignsView(CampaignService campaignService,
                                ContributionService contributionService,
@@ -67,22 +70,36 @@ public class BrowseCampaignsView extends VerticalLayout {
         this.fileUploadService = fileUploadService;
         this.authenticatedUser = authenticatedUser;
 
-        setPadding(true);
-        setSpacing(true);
+        UiComponents.configureDashboardLayout(this);
 
-        H2 heading = new H2("Browse Active Campaigns");
-        heading.getStyle().set("margin-top", "0");
+        VerticalLayout header = UiComponents.createPageHeader(
+                "Browse Active Campaigns",
+                "Inspect campaign details and contribute via UPI"
+        );
 
-        searchField.setPlaceholder("Search campaigns by title, description or category...");
+        searchField.setPlaceholder("Search");
+        searchField.setPrefixComponent(VaadinIcon.SEARCH.create());
         searchField.setClearButtonVisible(true);
         searchField.setWidthFull();
-        searchField.setMaxWidth("450px");
+        searchField.setMaxWidth("360px");
         searchField.addValueChangeListener(e -> refreshGrid());
 
+        categoryFilter.setPlaceholder("All categories");
+        categoryFilter.setClearButtonVisible(true);
+        categoryFilter.setWidth("200px");
+        categoryFilter.addValueChangeListener(e -> refreshGrid());
+
+        HorizontalLayout filterBar = new HorizontalLayout(searchField, categoryFilter);
+        filterBar.setWidthFull();
+        filterBar.setDefaultVerticalComponentAlignment(FlexComponent.Alignment.CENTER);
+        filterBar.setSpacing(false);
+        filterBar.getStyle().set("flex-wrap", "wrap").set("gap", "12px");
+
         configureGrid();
+        refreshCategoryOptions();
         refreshGrid();
 
-        add(heading, searchField, grid);
+        add(header, filterBar, grid);
     }
 
     private void configureGrid() {
@@ -94,8 +111,9 @@ public class BrowseCampaignsView extends VerticalLayout {
                 img.getStyle().set("border-radius", "6px").set("object-fit", "cover");
                 return img;
             }
-            Span placeholder = new Span("📷");
-            placeholder.getStyle().set("font-size", "24px").set("opacity", "0.5");
+            com.vaadin.flow.component.icon.Icon placeholder = VaadinIcon.PICTURE.create();
+            placeholder.setSize("18px");
+            placeholder.getStyle().set("color", UiComponents.COLOR_TEXT_MUTED);
             return placeholder;
         })).setHeader("Image").setWidth("70px").setFlexGrow(0);
 
@@ -106,20 +124,12 @@ public class BrowseCampaignsView extends VerticalLayout {
         grid.addColumn(c -> "₹" + c.getRaisedAmount().toPlainString()).setHeader("Raised");
         grid.addColumn(new ComponentRenderer<>(c -> {
             int progress = c.getProgressPercentage();
-            Div bar = new Div();
-            bar.getStyle()
-                    .set("background", "var(--lumo-contrast-10pct)")
-                    .set("border-radius", "4px")
-                    .set("height", "6px")
-                    .set("width", "80px");
-            Div fill = new Div();
-            fill.getStyle()
-                    .set("background", "var(--lumo-primary-color)")
-                    .set("border-radius", "4px")
-                    .set("height", "100%")
-                    .set("width", Math.min(progress, 100) + "%");
-            bar.add(fill);
-            VerticalLayout layout = new VerticalLayout(bar, new Span(progress + "%"));
+            Div bar = UiComponents.createProgressBar(progress, "6px");
+            bar.setWidth("90px");
+            Span pct = new Span(progress + "%");
+            pct.getStyle().set("font-size", "var(--lumo-font-size-xs)")
+                    .set("color", "var(--lumo-secondary-text-color)");
+            VerticalLayout layout = new VerticalLayout(bar, pct);
             layout.setPadding(false);
             layout.setSpacing(false);
             return layout;
@@ -127,19 +137,93 @@ public class BrowseCampaignsView extends VerticalLayout {
         grid.addColumn(c -> c.getDeadline().format(DateTimeFormatter.ofPattern("dd MMM yyyy")))
                 .setHeader("Deadline");
         grid.addColumn(new ComponentRenderer<>(campaign -> {
-            Button contributeBtn = new Button("Pay & Contribute", VaadinIcon.MONEY_DEPOSIT.create());
+            Button detailsBtn = new Button("Details", VaadinIcon.INFO_CIRCLE_O.create());
+            detailsBtn.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
+            detailsBtn.addClickListener(e -> openCampaignDetailsDialog(campaign));
+
+            Button contributeBtn = new Button("Contribute", VaadinIcon.MONEY_DEPOSIT.create());
             contributeBtn.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SMALL);
             contributeBtn.addClickListener(e -> openUpiPaymentDialog(campaign));
-            return contributeBtn;
-        })).setHeader("Action").setWidth("170px");
+
+            HorizontalLayout actions = new HorizontalLayout(detailsBtn, contributeBtn);
+            actions.setSpacing(true);
+            return actions;
+        })).setHeader("Action").setAutoWidth(true);
 
         grid.addThemeVariants(GridVariant.LUMO_ROW_STRIPES);
         grid.setWidthFull();
     }
 
+    private void refreshCategoryOptions() {
+        java.util.List<String> categories = campaignService.findPublicCampaigns(Pageable.unpaged())
+                .getContent().stream()
+                .map(Campaign::getCategory)
+                .filter(cat -> cat != null && !cat.isBlank())
+                .distinct()
+                .sorted()
+                .toList();
+        categoryFilter.setItems(categories);
+    }
+
     private void refreshGrid() {
         String search = searchField.getValue();
-        grid.setItems(campaignService.searchActiveCampaigns(search, Pageable.unpaged()).getContent());
+        String selectedCategory = categoryFilter.getValue();
+        java.util.List<Campaign> items = campaignService.searchActiveCampaigns(search, Pageable.unpaged()).getContent();
+        if (selectedCategory != null && !selectedCategory.isBlank()) {
+            items = items.stream()
+                    .filter(c -> selectedCategory.equalsIgnoreCase(c.getCategory()))
+                    .toList();
+        }
+        grid.setItems(items);
+    }
+
+    private void openCampaignDetailsDialog(Campaign campaign) {
+        Dialog dialog = new Dialog();
+        dialog.setHeaderTitle(campaign.getTitle());
+        dialog.setWidth("min(560px, 95vw)");
+
+        VerticalLayout content = new VerticalLayout();
+        content.setPadding(false);
+        content.setSpacing(true);
+
+        if (campaign.getImageUrl() != null && !campaign.getImageUrl().isBlank()) {
+            Image cover = new Image(campaign.getImageUrl(), campaign.getTitle());
+            cover.setWidthFull();
+            cover.getStyle()
+                    .set("max-height", "220px")
+                    .set("object-fit", "cover")
+                    .set("border-radius", "8px");
+            content.add(cover);
+        }
+
+        Span meta = new Span("Category: " + (campaign.getCategory() != null ? campaign.getCategory() : "General")
+                + " • Creator: " + (campaign.getCreator() != null ? campaign.getCreator().getName() : "N/A")
+                + " • Deadline: " + campaign.getDeadline().format(DateTimeFormatter.ofPattern("dd MMM yyyy")));
+        meta.getStyle()
+                .set("font-size", "var(--lumo-font-size-s)")
+                .set("color", "var(--lumo-secondary-text-color)");
+
+        int progress = campaign.getProgressPercentage();
+        Div progressBar = UiComponents.createProgressBar(progress, "10px");
+        Span fundingText = new Span("₹" + campaign.getRaisedAmount().toPlainString()
+                + " raised of ₹" + campaign.getGoalAmount().toPlainString()
+                + " (" + progress + "%)");
+        fundingText.getStyle().set("font-weight", "600");
+
+        Paragraph desc = new Paragraph(campaign.getDescription());
+        desc.getStyle().set("white-space", "pre-wrap").set("margin", "var(--lumo-space-xs) 0 0 0");
+
+        content.add(meta, fundingText, progressBar, desc);
+        dialog.add(content);
+
+        Button closeBtn = new Button("Close", e -> dialog.close());
+        Button payBtn = new Button("Pay & Contribute", VaadinIcon.MONEY_DEPOSIT.create(), e -> {
+            dialog.close();
+            openUpiPaymentDialog(campaign);
+        });
+        payBtn.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        dialog.getFooter().add(closeBtn, payBtn);
+        dialog.open();
     }
 
     /**

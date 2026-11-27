@@ -45,7 +45,6 @@ public class Campaign {
     private BigDecimal raisedAmount = BigDecimal.ZERO;
 
     @NotNull(message = "Deadline is required")
-    @Future(message = "Deadline must be in the future")
     @Column(nullable = false)
     private LocalDate deadline;
 

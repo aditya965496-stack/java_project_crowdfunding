@@ -1,7 +1,9 @@
 package com.crowdfund.service;
 
 import com.crowdfund.entity.SystemSetting;
+import com.crowdfund.exception.BusinessRuleException;
 import com.crowdfund.repository.SystemSettingRepository;
+import com.crowdfund.util.InputSanitizer;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -65,10 +67,62 @@ public class SystemSettingService {
     }
 
     public SystemSetting saveSetting(String key, String value) {
-        SystemSetting setting = settingRepository.findBySettingKey(key)
-                .orElse(new SystemSetting(key, value));
-        setting.setSettingValue(value);
+        if (key == null || key.isBlank()) {
+            throw new BusinessRuleException("Setting key is required.");
+        }
+        String cleanKey = key.trim();
+        String cleanValue = validateSettingValue(cleanKey, value);
+        SystemSetting setting = settingRepository.findBySettingKey(cleanKey)
+                .orElse(new SystemSetting(cleanKey, cleanValue));
+        setting.setSettingValue(cleanValue);
         return settingRepository.save(setting);
+    }
+
+    private String validateSettingValue(String key, String value) {
+        if (value == null || value.isBlank()) {
+            throw new BusinessRuleException("Value for '" + key + "' cannot be blank.");
+        }
+        String trimmed = value.trim();
+        switch (key) {
+            case "min.contribution.amount" -> {
+                BigDecimal amount = parseDecimal(key, trimmed);
+                InputSanitizer.validateAmount("Minimum contribution", amount,
+                        new BigDecimal("1.00"), new BigDecimal("1000000.00"));
+                return amount.toPlainString();
+            }
+            case "max.campaign.duration.days" -> {
+                int days;
+                try {
+                    days = Integer.parseInt(trimmed);
+                } catch (NumberFormatException e) {
+                    throw new BusinessRuleException("Maximum campaign duration must be a whole number.");
+                }
+                if (days < 1 || days > 3650) {
+                    throw new BusinessRuleException("Maximum campaign duration must be between 1 and 3650 days.");
+                }
+                return String.valueOf(days);
+            }
+            case "platform.fee.percentage" -> {
+                BigDecimal fee = parseDecimal(key, trimmed);
+                InputSanitizer.validateAmount("Platform fee", fee,
+                        BigDecimal.ZERO, new BigDecimal("50.00"));
+                return fee.toPlainString();
+            }
+            case "platform.name" -> {
+                return InputSanitizer.validateAndSanitize("Platform name", trimmed, 2, 100);
+            }
+            default -> {
+                return InputSanitizer.sanitizeText(trimmed);
+            }
+        }
+    }
+
+    private BigDecimal parseDecimal(String key, String raw) {
+        try {
+            return new BigDecimal(raw);
+        } catch (NumberFormatException e) {
+            throw new BusinessRuleException("Value for '" + key + "' must be a valid decimal number.");
+        }
     }
 
     @Transactional(readOnly = true)

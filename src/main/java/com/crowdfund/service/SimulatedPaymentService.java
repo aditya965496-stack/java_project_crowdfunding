@@ -36,7 +36,7 @@ public class SimulatedPaymentService implements PaymentService {
     private final ActivityLogRepository activityLogRepository;
     private final CampaignService campaignService;
 
-    @Value("${crowdfund.payment.webhook.secret:sec_live_9b4e2f1807d84a56c0e3952f1a67d0}")
+    @Value("${crowdfund.payment.webhook.secret:}")
     private String webhookSecret;
 
     public SimulatedPaymentService(ContributionRepository contributionRepository,
@@ -92,6 +92,9 @@ public class SimulatedPaymentService implements PaymentService {
     public Contribution processSuccessfulPayment(Long campaignId, String contributorEmail, BigDecimal amount,
                                                  String paymentMethod, String transactionId, String idempotencyKey) {
 
+        InputSanitizer.validateAmount("Payment amount", amount,
+                BigDecimal.valueOf(1.00), BigDecimal.valueOf(1000000.00));
+
         // Idempotency check: prevent duplicate charges
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             Optional<Contribution> existing = contributionRepository.findByIdempotencyKey(idempotencyKey);
@@ -139,6 +142,8 @@ public class SimulatedPaymentService implements PaymentService {
     @Transactional
     public Contribution processFailedPayment(Long campaignId, String contributorEmail, BigDecimal amount,
                                              String paymentMethod, String transactionId, String idempotencyKey) {
+        InputSanitizer.validateAmount("Payment amount", amount,
+                BigDecimal.valueOf(1.00), BigDecimal.valueOf(1000000.00));
 
         Campaign campaign = campaignRepository.findById(campaignId)
                 .orElseThrow(() -> new ResourceNotFoundException("Campaign not found: " + campaignId));
@@ -167,7 +172,7 @@ public class SimulatedPaymentService implements PaymentService {
 
     @Override
     public boolean verifyWebhookSignature(String rawPayload, String signatureHeader) {
-        if (signatureHeader == null || rawPayload == null) {
+        if (signatureHeader == null || rawPayload == null || webhookSecret == null || webhookSecret.isBlank()) {
             return false;
         }
         try {
@@ -185,6 +190,9 @@ public class SimulatedPaymentService implements PaymentService {
 
     @Override
     public String computeSignature(String rawPayload) {
+        if (webhookSecret == null || webhookSecret.isBlank()) {
+            throw new IllegalStateException("Webhook secret is not configured");
+        }
         try {
             Mac hmac = Mac.getInstance("HmacSHA256");
             SecretKeySpec secretKey = new SecretKeySpec(webhookSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");

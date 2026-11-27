@@ -59,7 +59,7 @@ public class PaymentVerificationView extends VerticalLayout {
         H2 title = new H2("UPI Payment Verifications");
         title.getStyle().set("margin-top", "0").set("margin-bottom", "4px");
 
-        Paragraph subtitle = new Paragraph("Review submitted contributions, inspect payment screenshots and UTR numbers, and approve or reject transactions.");
+        Paragraph subtitle = new Paragraph("Review submitted contributions, inspect payment screenshots and UTR numbers, and approve or reject transactions");
         subtitle.getStyle().set("color", "var(--lumo-secondary-text-color)").set("margin-top", "0");
 
         setupFilterButtons();
@@ -169,10 +169,11 @@ public class PaymentVerificationView extends VerticalLayout {
                 rejectBtn.addClickListener(e -> openRejectDialog(c));
 
                 actions.add(approveBtn, rejectBtn);
-            } else {
-                Anchor receiptLink = new Anchor("/api/servlet/receipt?utr=" + c.getUtrNumber(), "Receipt");
+            } else if (c.getUtrNumber() != null && !c.getUtrNumber().isBlank()) {
+                String encodedUtr = java.net.URLEncoder.encode(c.getUtrNumber(), java.nio.charset.StandardCharsets.UTF_8);
+                Anchor receiptLink = new Anchor("/api/servlet/receipt?utr=" + encodedUtr, "Receipt");
                 receiptLink.setTarget("_blank");
-                receiptLink.getStyle().set("font-size", "13px").set("font-weight", "600").set("color", "#2563eb");
+                receiptLink.getStyle().set("font-size", "13px").set("font-weight", "500").set("color", "#1D4ED8");
                 actions.add(receiptLink);
             }
 

@@ -23,6 +23,7 @@ public class RateLimiterService {
     @Value("${crowdfund.ratelimit.requests-per-minute:60}")
     private int defaultRequestsPerMinute;
 
+    private static final int MAX_BUCKETS = 10_000;
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
 
     public static class RateLimitResult {
@@ -101,6 +102,10 @@ public class RateLimiterService {
     public RateLimitResult checkRateLimit(String key, int capacity, Duration period) {
         if (!enabled) {
             return new RateLimitResult(true, capacity, 0);
+        }
+        if (buckets.size() > MAX_BUCKETS) {
+            Instant staleCutoff = Instant.now().minus(period.multipliedBy(2));
+            buckets.entrySet().removeIf(entry -> entry.getValue().lastRefill.get().isBefore(staleCutoff));
         }
         Bucket bucket = buckets.computeIfAbsent(key, k -> new Bucket(capacity, period));
         return bucket.tryConsume(1);

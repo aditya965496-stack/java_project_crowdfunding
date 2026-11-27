@@ -99,9 +99,10 @@ public class ContributionHistoryView extends VerticalLayout {
 
         grid.addColumn(new ComponentRenderer<>(c -> {
             if (c.getUtrNumber() != null && !c.getUtrNumber().isBlank()) {
-                Anchor receiptLink = new Anchor("/api/servlet/receipt?utr=" + c.getUtrNumber(), "View Receipt");
+                String encodedUtr = java.net.URLEncoder.encode(c.getUtrNumber(), java.nio.charset.StandardCharsets.UTF_8);
+                Anchor receiptLink = new Anchor("/api/servlet/receipt?utr=" + encodedUtr, "View Receipt");
                 receiptLink.setTarget("_blank");
-                receiptLink.getStyle().set("font-size", "13px").set("font-weight", "600").set("color", "#2563eb");
+                receiptLink.getStyle().set("font-size", "13px").set("font-weight", "500").set("color", "#1D4ED8");
                 return receiptLink;
             }
             return new Span("-");

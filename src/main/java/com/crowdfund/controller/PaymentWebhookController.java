@@ -90,10 +90,19 @@ public class PaymentWebhookController {
                 return ResponseEntity.ok(Map.of("status", "ignored", "reason", "Unhandled event type"));
             }
 
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            log.warn("Malformed payment webhook JSON: {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("error", "Bad Request", "message", "Invalid webhook JSON payload"));
+        } catch (com.crowdfund.exception.CrowdFundException e) {
+            log.warn("Webhook business rule error: {}", e.getMessage());
+            String msg = e.getMessage() != null ? e.getMessage() : "Unable to process webhook payload";
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("error", "Processing error", "message", msg));
         } catch (Exception e) {
             log.error("Failed to process payment webhook: {}", e.getMessage(), e);
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of("error", "Processing error", "message", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Internal error", "message", "Unable to process payment webhook"));
         }
     }
 }

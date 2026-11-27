@@ -32,8 +32,14 @@ public class RegisterView extends VerticalLayout {
         setSizeFull();
         setAlignItems(Alignment.CENTER);
         setJustifyContentMode(JustifyContentMode.CENTER);
+        getStyle().set("background", UiComponents.COLOR_BG_PAGE);
 
-        H2 title = new H2("Create Your Account");
+        H2 title = new H2("Create your account");
+        title.getStyle()
+                .set("margin", "0 0 4px 0")
+                .set("font-size", "22px")
+                .set("font-weight", "500")
+                .set("color", UiComponents.COLOR_TEXT_PRIMARY);
 
         TextField nameField = new TextField("Full Name");
         nameField.setRequired(true);
@@ -112,9 +118,11 @@ public class RegisterView extends VerticalLayout {
         card.setAlignItems(Alignment.CENTER);
         card.setMaxWidth("450px");
         card.getStyle()
-                .set("padding", "var(--lumo-space-xl)")
-                .set("border-radius", "var(--lumo-border-radius-l)")
-                .set("box-shadow", "var(--lumo-box-shadow-m)");
+                .set("background", UiComponents.COLOR_SURFACE)
+                .set("padding", "32px")
+                .set("border-radius", "16px")
+                .set("border", "1px solid " + UiComponents.COLOR_HAIRLINE)
+                .set("box-shadow", "0 8px 24px rgba(0, 0, 0, 0.05)");
 
         add(card);
     }

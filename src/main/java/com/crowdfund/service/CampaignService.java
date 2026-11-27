@@ -196,13 +196,14 @@ public class CampaignService {
      */
     public CampaignUpdate postUpdate(Long campaignId, String content, User creator) {
         Campaign campaign = findById(campaignId);
-        if (!campaign.getCreator().getId().equals(creator.getId())) {
+        if (creator == null || !campaign.getCreator().getId().equals(creator.getId())) {
             throw new BusinessRuleException("You can only post updates on your own campaigns");
         }
+        String cleanContent = InputSanitizer.validateAndSanitize("Update content", content, 1, 2000);
         CampaignUpdate update = new CampaignUpdate();
         update.setCampaign(campaign);
         update.setPostedBy(creator);
-        update.setContent(content);
+        update.setContent(cleanContent);
         update = updateRepository.save(update);
 
         activityLogService.log("CAMPAIGN_UPDATE",
@@ -215,13 +216,14 @@ public class CampaignService {
      */
     public Message sendMessage(Long campaignId, String content, User sender) {
         Campaign campaign = findById(campaignId);
-        if (!campaign.getCreator().getId().equals(sender.getId())) {
+        if (sender == null || !campaign.getCreator().getId().equals(sender.getId())) {
             throw new BusinessRuleException("Only the campaign creator can send messages");
         }
+        String cleanContent = InputSanitizer.validateAndSanitize("Message", content, 1, 2000);
         Message message = new Message();
         message.setCampaign(campaign);
         message.setSender(sender);
-        message.setContent(content);
+        message.setContent(cleanContent);
         return messageRepository.save(message);
     }
 

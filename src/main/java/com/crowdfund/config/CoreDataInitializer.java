@@ -1,5 +1,6 @@
 package com.crowdfund.config;
 
+import com.crowdfund.dao.jdbc.SchemaMaintenanceJdbcDao;
 import com.crowdfund.entity.*;
 import com.crowdfund.repository.*;
 import org.slf4j.Logger;
@@ -11,28 +12,24 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import javax.sql.DataSource;
 import java.math.BigDecimal;
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.Statement;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Initializes core platform configuration, administrative credentials,
- * applies schema patches for enum constraints, and seeds sample pending UPI payment records.
+ * delegates schema maintenance to {@link SchemaMaintenanceJdbcDao},
+ * and seeds sample pending UPI payment records.
  */
 @Configuration
 public class CoreDataInitializer {
 
     private static final Logger log = LoggerFactory.getLogger(CoreDataInitializer.class);
 
-    @Value("${crowdfund.security.admin.email:admin@crowdfund.com}")
+    @Value("${crowdfund.security.admin.email}")
     private String adminEmail;
 
-    @Value("${crowdfund.security.admin.password:Admin@Secure2026!}")
+    @Value("${crowdfund.security.admin.password}")
     private String adminPassword;
 
     @Bean
@@ -43,11 +40,11 @@ public class CoreDataInitializer {
                                   SystemSettingRepository settingRepo,
                                   ActivityLogRepository logRepo,
                                   PasswordEncoder encoder,
-                                  DataSource dataSource,
+                                  SchemaMaintenanceJdbcDao schemaMaintenanceJdbcDao,
                                   org.springframework.transaction.support.TransactionTemplate txTemplate) {
         return args -> {
-            // ── Patch H2 Enum Check Constraints ───────────────────────
-            patchDatabaseSchema(dataSource);
+            // ── Patch H2 Enum Check Constraints via DAO ──────────────
+            schemaMaintenanceJdbcDao.patchContributionStatusConstraints();
 
             txTemplate.executeWithoutResult(status -> {
                 // ── System Settings ──────────────────────────────────
@@ -57,19 +54,24 @@ public class CoreDataInitializer {
                 ensureSetting(settingRepo, "platform.fee.percentage", "5.00");
 
                 // ── Core Initial Administrator ───────────────────────
-                userRepo.findByEmail(adminEmail).ifPresentOrElse(admin -> {
-                    admin.setPasswordHash(encoder.encode(adminPassword));
-                    admin.setActive(true);
-                    admin.setRole(Role.ADMIN);
-                    userRepo.save(admin);
-                    log.info("Synchronized administrator credentials for: {}", adminEmail);
-                }, () -> {
-                    User admin = new User("System Administrator", adminEmail,
-                            encoder.encode(adminPassword), Role.ADMIN);
-                    admin = userRepo.save(admin);
-                    logRepo.save(new ActivityLog("SYSTEM", "Initialized root administrator account", admin));
-                    log.info("Initialized root administrator: {}", adminEmail);
-                });
+                if (adminEmail != null && !adminEmail.isBlank() && adminPassword != null && !adminPassword.isBlank()) {
+                    String normalizedAdminEmail = adminEmail.trim().toLowerCase();
+                    userRepo.findByEmail(normalizedAdminEmail).ifPresentOrElse(admin -> {
+                        admin.setPasswordHash(encoder.encode(adminPassword));
+                        admin.setActive(true);
+                        admin.setRole(Role.ADMIN);
+                        userRepo.save(admin);
+                        log.info("Synchronized administrator credentials for: {}", normalizedAdminEmail);
+                    }, () -> {
+                        User admin = new User("System Administrator", normalizedAdminEmail,
+                                encoder.encode(adminPassword), Role.ADMIN);
+                        admin = userRepo.save(admin);
+                        logRepo.save(new ActivityLog("SYSTEM", "Initialized root administrator account", admin));
+                        log.info("Initialized root administrator: {}", normalizedAdminEmail);
+                    });
+                } else {
+                    log.warn("Admin bootstrap credentials not configured; skipping root admin sync.");
+                }
 
                 // ── Sample Pending UPI Payment for Admin Portal verification ──
                 try {
@@ -103,35 +105,6 @@ public class CoreDataInitializer {
                 }
             });
         };
-    }
-
-    private void patchDatabaseSchema(DataSource dataSource) {
-        try (Connection conn = dataSource.getConnection();
-             Statement stmt = conn.createStatement()) {
-
-            // Drop check constraints on CONTRIBUTIONS table so new enum values are accepted
-            try {
-                ResultSet rs = stmt.executeQuery(
-                        "SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.CONSTRAINTS WHERE UPPER(TABLE_NAME)='CONTRIBUTIONS' AND CONSTRAINT_TYPE='CHECK'"
-                );
-                List<String> toDrop = new ArrayList<>();
-                while (rs.next()) {
-                    toDrop.add(rs.getString("CONSTRAINT_NAME"));
-                }
-                for (String cName : toDrop) {
-                    stmt.execute("ALTER TABLE contributions DROP CONSTRAINT " + cName);
-                    log.info("Dropped legacy constraint: {}", cName);
-                }
-            } catch (Exception ignored) {
-            }
-
-            try {
-                stmt.execute("ALTER TABLE contributions ALTER COLUMN status VARCHAR(50)");
-            } catch (Exception ignored) {
-            }
-        } catch (Exception e) {
-            log.warn("Database schema patch note: {}", e.getMessage());
-        }
     }
 
     private void ensureSetting(SystemSettingRepository repo, String key, String defaultValue) {

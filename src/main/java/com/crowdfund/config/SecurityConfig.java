@@ -42,15 +42,16 @@ public class SecurityConfig extends VaadinWebSecurity {
 
     @Override
     protected void configure(HttpSecurity http) throws Exception {
-        // Exempt webhooks and servlet endpoints from CSRF
-        http.csrf(csrf -> csrf.ignoringRequestMatchers("/api/webhooks/**", "/api/servlet/**", "/h2-console/**"));
+        // Exempt stateless HMAC-signed webhook endpoints from CSRF
+        http.csrf(csrf -> csrf.ignoringRequestMatchers("/api/webhooks/**"));
 
-        // Matchers for public APIs, servlets, uploads, and dev console
+        // Matchers for public webhooks, campaign media, protected receipts, and admin tools
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/webhooks/**").permitAll()
-                .requestMatchers("/api/servlet/**").permitAll()
-                .requestMatchers("/uploads/**").permitAll()
-                .requestMatchers("/h2-console/**").permitAll()
+                .requestMatchers("/uploads/campaigns/**").permitAll()
+                .requestMatchers("/uploads/payments/**").authenticated()
+                .requestMatchers("/api/servlet/**").authenticated()
+                .requestMatchers("/h2-console/**").hasRole("ADMIN")
         );
 
         // Add rate-limiting filter

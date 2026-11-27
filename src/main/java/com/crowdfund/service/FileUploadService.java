@@ -50,7 +50,19 @@ public class FileUploadService {
      */
     public String storeCampaignImage(InputStream inputStream, String originalFilename,
                                     String reportedMimeType, long contentLength) throws IOException {
+        return storeImage(inputStream, reportedMimeType, contentLength, "campaigns", "");
+    }
 
+    /**
+     * Stores an uploaded payment proof screenshot securely and returns the web-accessible URL path.
+     */
+    public String storePaymentScreenshot(InputStream inputStream, String originalFilename,
+                                         String reportedMimeType, long contentLength) throws IOException {
+        return storeImage(inputStream, reportedMimeType, contentLength, "payments", "upi_");
+    }
+
+    private String storeImage(InputStream inputStream, String reportedMimeType,
+                              long contentLength, String subDir, String filePrefix) throws IOException {
         if (inputStream == null) {
             throw new BusinessRuleException("Upload stream is empty.");
         }
@@ -59,52 +71,6 @@ public class FileUploadService {
             throw new BusinessRuleException("File size exceeds maximum permitted limit of " + (maxFileSizeBytes / (1024 * 1024)) + " MB.");
         }
 
-        // Validate reported MIME type
-        if (reportedMimeType == null || !ALLOWED_MIME_TYPES.contains(reportedMimeType.toLowerCase())) {
-            throw new BusinessRuleException("Invalid file type: " + reportedMimeType + ". Only JPEG, PNG, and WebP images are allowed.");
-        }
-
-        // Read stream into memory or buffer to inspect magic bytes & enforce max size
-        byte[] fileBytes = inputStream.readNBytes((int) maxFileSizeBytes + 1);
-        if (fileBytes.length > maxFileSizeBytes) {
-            throw new BusinessRuleException("File size exceeds maximum limit of " + (maxFileSizeBytes / (1024 * 1024)) + " MB.");
-        }
-
-        // Validate file signature (magic bytes)
-        String detectedExtension = detectAndValidateExtension(fileBytes, originalFilename);
-
-        // Ensure upload directory exists
-        Path targetDir = Paths.get(uploadBaseDir, "campaigns").toAbsolutePath().normalize();
-        Files.createDirectories(targetDir);
-
-        // Generate sanitized UUID filename (immune to path traversal like ../../etc/passwd)
-        String safeFileName = UUID.randomUUID() + "." + detectedExtension;
-        Path destination = targetDir.resolve(safeFileName).normalize();
-
-        // Extra guard: Ensure destination is strictly within targetDir
-        if (!destination.startsWith(targetDir)) {
-            throw new BusinessRuleException("Path traversal attempt detected.");
-        }
-
-        Files.copy(new ByteArrayInputStream(fileBytes), destination, StandardCopyOption.REPLACE_EXISTING);
-        log.info("Securely stored uploaded image: {}", safeFileName);
-
-        return "/uploads/campaigns/" + safeFileName;
-    }
-
-    /**
-     * Stores an uploaded payment proof screenshot securely and returns the web-accessible URL path.
-     */
-    public String storePaymentScreenshot(InputStream inputStream, String originalFilename,
-                                         String reportedMimeType, long contentLength) throws IOException {
-        if (inputStream == null) {
-            throw new BusinessRuleException("Payment screenshot upload stream is empty.");
-        }
-
-        if (contentLength > maxFileSizeBytes) {
-            throw new BusinessRuleException("File size exceeds maximum permitted limit of " + (maxFileSizeBytes / (1024 * 1024)) + " MB.");
-        }
-
         if (reportedMimeType == null || !ALLOWED_MIME_TYPES.contains(reportedMimeType.toLowerCase())) {
             throw new BusinessRuleException("Invalid file type: " + reportedMimeType + ". Only JPEG, PNG, and WebP images are allowed.");
         }
@@ -114,22 +80,24 @@ public class FileUploadService {
             throw new BusinessRuleException("File size exceeds maximum limit of " + (maxFileSizeBytes / (1024 * 1024)) + " MB.");
         }
 
-        String detectedExtension = detectAndValidateExtension(fileBytes, originalFilename);
+        String detectedExtension = detectAndValidateExtension(fileBytes, null);
 
-        Path targetDir = Paths.get(uploadBaseDir, "payments").toAbsolutePath().normalize();
+        Path targetDir = Paths.get(uploadBaseDir, subDir).toAbsolutePath().normalize();
         Files.createDirectories(targetDir);
 
-        String safeFileName = "upi_" + UUID.randomUUID() + "." + detectedExtension;
+        String safeFileName = filePrefix + UUID.randomUUID() + "." + detectedExtension;
         Path destination = targetDir.resolve(safeFileName).normalize();
 
         if (!destination.startsWith(targetDir)) {
             throw new BusinessRuleException("Path traversal attempt detected.");
         }
 
-        Files.copy(new ByteArrayInputStream(fileBytes), destination, StandardCopyOption.REPLACE_EXISTING);
-        log.info("Securely stored UPI payment screenshot: {}", safeFileName);
+        try (InputStream byteStream = new ByteArrayInputStream(fileBytes)) {
+            Files.copy(byteStream, destination, StandardCopyOption.REPLACE_EXISTING);
+        }
+        log.info("Securely stored uploaded {} image: {}", subDir, safeFileName);
 
-        return "/uploads/payments/" + safeFileName;
+        return "/uploads/" + subDir + "/" + safeFileName;
     }
 
     private String detectAndValidateExtension(byte[] bytes, String originalFilename) {

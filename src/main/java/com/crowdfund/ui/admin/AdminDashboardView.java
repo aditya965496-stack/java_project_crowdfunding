@@ -5,12 +5,13 @@ import com.crowdfund.entity.Role;
 import com.crowdfund.security.AuthenticatedUser;
 import com.crowdfund.service.CampaignService;
 import com.crowdfund.service.ContributionService;
+import com.crowdfund.service.PasswordResetService;
 import com.crowdfund.service.UserService;
 import com.crowdfund.ui.common.MainLayout;
-import com.vaadin.flow.component.html.Div;
-import com.vaadin.flow.component.html.H2;
+import com.crowdfund.ui.common.UiComponents;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.H3;
-import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.PageTitle;
@@ -20,7 +21,7 @@ import jakarta.annotation.security.RolesAllowed;
 import java.math.BigDecimal;
 
 /**
- * Admin dashboard showing key platform metrics at a glance.
+ * Admin dashboard showing key platform metrics and quick governance actions.
  */
 @Route(value = "admin", layout = MainLayout.class)
 @PageTitle("Admin Dashboard | CrowdFund")
@@ -30,14 +31,15 @@ public class AdminDashboardView extends VerticalLayout {
     public AdminDashboardView(UserService userService,
                               CampaignService campaignService,
                               ContributionService contributionService,
+                              PasswordResetService passwordResetService,
                               AuthenticatedUser authenticatedUser) {
-        setPadding(true);
-        setSpacing(true);
+        UiComponents.configureDashboardLayout(this);
 
-        H2 heading = new H2("Admin Dashboard");
-        heading.getStyle().set("margin-top", "0");
+        VerticalLayout header = UiComponents.createPageHeader(
+                "Platform Overview",
+                "Monitor user counts, pending campaign approvals, and UPI payment verifications"
+        );
 
-        // Stats cards
         long totalUsers = userService.countAll();
         long totalCreators = userService.countByRole(Role.CREATOR);
         long totalContributors = userService.countByRole(Role.CONTRIBUTOR);
@@ -45,52 +47,66 @@ public class AdminDashboardView extends VerticalLayout {
         long activeCampaigns = campaignService.countByStatus(CampaignStatus.ACTIVE);
         long totalContributions = contributionService.count();
         BigDecimal totalRaised = campaignService.totalRaised();
-
         long pendingPayments = contributionService.countPendingVerifications();
+        long pendingResets = passwordResetService.countPendingRequests();
 
         HorizontalLayout statsRow1 = new HorizontalLayout(
-                createStatCard("Total Users", String.valueOf(totalUsers), "var(--lumo-primary-color)"),
-                createStatCard("Creators", String.valueOf(totalCreators), "#2196F3"),
-                createStatCard("Contributors", String.valueOf(totalContributors), "#4CAF50"),
-                createStatCard("Pending Campaigns", String.valueOf(pendingCampaigns), "#FF9800"),
-                createStatCard("Pending Payments", String.valueOf(pendingPayments), "#E65100")
+                UiComponents.createStatCard("Total users", String.valueOf(totalUsers)),
+                UiComponents.createStatCard("Creators", String.valueOf(totalCreators)),
+                UiComponents.createStatCard("Contributors", String.valueOf(totalContributors)),
+                UiComponents.createStatCard("Pending campaigns", String.valueOf(pendingCampaigns),
+                        pendingCampaigns > 0 ? UiComponents.COLOR_WARNING : UiComponents.COLOR_TEXT_PRIMARY)
         );
         statsRow1.setWidthFull();
-        statsRow1.getStyle().set("flex-wrap", "wrap");
+        statsRow1.setSpacing(false);
+        statsRow1.getStyle().set("flex-wrap", "wrap").set("gap", "16px");
 
         HorizontalLayout statsRow2 = new HorizontalLayout(
-                createStatCard("Active Campaigns", String.valueOf(activeCampaigns), "#9C27B0"),
-                createStatCard("Total Contributions", String.valueOf(totalContributions), "#00BCD4"),
-                createStatCard("Total Raised", "₹" + totalRaised.toPlainString(), "#E91E63"),
-                createStatCard("Platform", "Online", "#4CAF50")
+                UiComponents.createStatCard("Pending payments", String.valueOf(pendingPayments),
+                        pendingPayments > 0 ? UiComponents.COLOR_WARNING : UiComponents.COLOR_TEXT_PRIMARY),
+                UiComponents.createStatCard("Active campaigns", String.valueOf(activeCampaigns)),
+                UiComponents.createStatCard("Total contributions", String.valueOf(totalContributions)),
+                UiComponents.createStatCard("Total raised", "₹" + totalRaised.toPlainString(), UiComponents.COLOR_ACCENT)
         );
         statsRow2.setWidthFull();
-        statsRow2.getStyle().set("flex-wrap", "wrap");
+        statsRow2.setSpacing(false);
+        statsRow2.getStyle().set("flex-wrap", "wrap").set("gap", "16px");
 
-        add(heading, statsRow1, statsRow2);
-    }
+        H3 actionsHeading = new H3("Actions");
+        actionsHeading.getStyle()
+                .set("margin", "8px 0 0 0")
+                .set("font-size", "16px")
+                .set("font-weight", "500")
+                .set("color", UiComponents.COLOR_TEXT_PRIMARY);
 
-    private Div createStatCard(String label, String value, String color) {
-        H3 valueText = new H3(value);
-        valueText.getStyle()
-                .set("margin", "0")
-                .set("color", color)
-                .set("font-size", "1.8em");
+        Button verifyPaymentsBtn = new Button(
+                "Verify payments (" + pendingPayments + ")",
+                e -> getUI().ifPresent(ui -> ui.navigate("admin/payments"))
+        );
+        if (pendingPayments > 0) {
+            verifyPaymentsBtn.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        }
 
-        Span labelText = new Span(label);
-        labelText.getStyle()
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        Button reviewCampaignsBtn = new Button(
+                "Review campaigns (" + pendingCampaigns + ")",
+                e -> getUI().ifPresent(ui -> ui.navigate("admin/campaigns"))
+        );
 
-        Div card = new Div(valueText, labelText);
-        card.getStyle()
-                .set("background", "var(--lumo-base-color)")
-                .set("border-radius", "var(--lumo-border-radius-l)")
-                .set("padding", "var(--lumo-space-l)")
-                .set("box-shadow", "var(--lumo-box-shadow-s)")
-                .set("min-width", "180px")
-                .set("flex", "1")
-                .set("text-align", "center");
-        return card;
+        Button resetRequestsBtn = new Button(
+                "Password resets (" + pendingResets + ")",
+                e -> getUI().ifPresent(ui -> ui.navigate("admin/users"))
+        );
+
+        Button activityBtn = new Button(
+                "Activity monitor",
+                e -> getUI().ifPresent(ui -> ui.navigate("admin/activity"))
+        );
+        activityBtn.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
+
+        HorizontalLayout quickActions = new HorizontalLayout(verifyPaymentsBtn, reviewCampaignsBtn, resetRequestsBtn, activityBtn);
+        quickActions.setSpacing(false);
+        quickActions.getStyle().set("flex-wrap", "wrap").set("gap", "12px");
+
+        add(header, statsRow1, statsRow2, actionsHeading, quickActions);
     }
 }

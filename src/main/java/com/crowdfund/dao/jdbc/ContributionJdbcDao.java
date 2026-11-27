@@ -9,15 +9,20 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * Dedicated DAO class for database operations using JDBC (Connection, PreparedStatement, ResultSet).
- * Fulfills rubrics for classes for database operations and JDBC connectivity.
+ * Dedicated DAO class for contribution database operations using JDBC
+ * (Connection, PreparedStatement, ResultSet) with try-with-resources.
  */
 @Repository
 public class ContributionJdbcDao implements GenericDao<Contribution, Long> {
@@ -30,7 +35,7 @@ public class ContributionJdbcDao implements GenericDao<Contribution, Long> {
     }
 
     /**
-     * Updates payment verification status using raw JDBC PreparedStatement.
+     * Updates payment verification status using a parameterized JDBC PreparedStatement.
      */
     public boolean updatePaymentVerification(Long contributionId, ContributionStatus status,
                                              String adminNotes, Long adminUserId, LocalDateTime verifiedAt) {
@@ -59,16 +64,17 @@ public class ContributionJdbcDao implements GenericDao<Contribution, Long> {
     }
 
     /**
-     * Calculates total verified contribution amount for a campaign via JDBC.
+     * Calculates total verified contribution amount for a campaign via parameterized JDBC.
      */
     public BigDecimal calculateVerifiedTotalForCampaign(Long campaignId) {
         String sql = "SELECT COALESCE(SUM(amount), 0) AS total_raised FROM contributions " +
-                     "WHERE campaign_id = ? AND status = 'SUCCESS'";
+                     "WHERE campaign_id = ? AND status = ?";
 
         try (Connection conn = connectionManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setLong(1, campaignId);
+            ps.setString(2, ContributionStatus.SUCCESS.name());
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     return rs.getBigDecimal("total_raised");
@@ -81,22 +87,49 @@ public class ContributionJdbcDao implements GenericDao<Contribution, Long> {
     }
 
     /**
-     * Finds pending contributions using JDBC PreparedStatement and ResultSet.
+     * Finds pending contributions using a parameterized JDBC PreparedStatement and ResultSet.
      */
     public List<Long> findPendingVerificationContributionIds() {
-        String sql = "SELECT id FROM contributions WHERE status = 'PENDING_VERIFICATION' ORDER BY contributed_at DESC";
+        String sql = "SELECT id FROM contributions WHERE status = ? ORDER BY contributed_at DESC";
         List<Long> ids = new ArrayList<>();
 
         try (Connection conn = connectionManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
+             PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            while (rs.next()) {
-                ids.add(rs.getLong("id"));
+            ps.setString(1, ContributionStatus.PENDING_VERIFICATION.name());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    ids.add(rs.getLong("id"));
+                }
             }
             return ids;
         } catch (SQLException e) {
             throw new DatabaseOperationException("Failed to retrieve pending contribution IDs via JDBC", e);
+        }
+    }
+
+    /**
+     * Finds a contribution record by its UTR reference number using PreparedStatement.
+     */
+    public Optional<Contribution> findByUtrNumber(String utrNumber) {
+        if (utrNumber == null || utrNumber.isBlank()) {
+            return Optional.empty();
+        }
+        String sql = "SELECT id, amount, payment_method, upi_id, utr_number, payment_screenshot_path, " +
+                     "admin_notes, verified_at, idempotency_key, transaction_id, status, contributed_at " +
+                     "FROM contributions WHERE utr_number = ?";
+
+        try (Connection conn = connectionManager.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, utrNumber.trim());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(mapRow(rs));
+                }
+            }
+            return Optional.empty();
+        } catch (SQLException e) {
+            throw new DatabaseOperationException("Failed to find contribution by UTR via JDBC", e);
         }
     }
 
@@ -108,12 +141,44 @@ public class ContributionJdbcDao implements GenericDao<Contribution, Long> {
 
     @Override
     public Optional<Contribution> findById(Long id) {
-        return Optional.empty();
+        if (id == null) {
+            return Optional.empty();
+        }
+        String sql = "SELECT id, amount, payment_method, upi_id, utr_number, payment_screenshot_path, " +
+                     "admin_notes, verified_at, idempotency_key, transaction_id, status, contributed_at " +
+                     "FROM contributions WHERE id = ?";
+
+        try (Connection conn = connectionManager.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(mapRow(rs));
+                }
+            }
+            return Optional.empty();
+        } catch (SQLException e) {
+            throw new DatabaseOperationException("Failed to find contribution by ID via JDBC", e);
+        }
     }
 
     @Override
     public List<Contribution> findAll() {
-        return new ArrayList<>();
+        String sql = "SELECT id, amount, payment_method, upi_id, utr_number, payment_screenshot_path, " +
+                     "admin_notes, verified_at, idempotency_key, transaction_id, status, contributed_at " +
+                     "FROM contributions ORDER BY contributed_at DESC";
+        List<Contribution> results = new ArrayList<>();
+
+        try (Connection conn = connectionManager.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                results.add(mapRow(rs));
+            }
+            return results;
+        } catch (SQLException e) {
+            throw new DatabaseOperationException("Failed to list contributions via JDBC", e);
+        }
     }
 
     @Override
@@ -141,5 +206,31 @@ public class ContributionJdbcDao implements GenericDao<Contribution, Long> {
         } catch (SQLException e) {
             throw new DatabaseOperationException("Failed to count contributions via JDBC", e);
         }
+    }
+
+    private Contribution mapRow(ResultSet rs) throws SQLException {
+        Contribution c = new Contribution();
+        c.setId(rs.getLong("id"));
+        c.setAmount(rs.getBigDecimal("amount"));
+        c.setPaymentMethod(rs.getString("payment_method"));
+        c.setUpiId(rs.getString("upi_id"));
+        c.setUtrNumber(rs.getString("utr_number"));
+        c.setPaymentScreenshotPath(rs.getString("payment_screenshot_path"));
+        c.setAdminNotes(rs.getString("admin_notes"));
+        Timestamp verifiedAt = rs.getTimestamp("verified_at");
+        if (verifiedAt != null) {
+            c.setVerifiedAt(verifiedAt.toLocalDateTime());
+        }
+        c.setIdempotencyKey(rs.getString("idempotency_key"));
+        c.setTransactionId(rs.getString("transaction_id"));
+        String statusStr = rs.getString("status");
+        if (statusStr != null) {
+            c.setStatus(ContributionStatus.valueOf(statusStr));
+        }
+        Timestamp contributedAt = rs.getTimestamp("contributed_at");
+        if (contributedAt != null) {
+            c.setContributedAt(contributedAt.toLocalDateTime());
+        }
+        return c;
     }
 }

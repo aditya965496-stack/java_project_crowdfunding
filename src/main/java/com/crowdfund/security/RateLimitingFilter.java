@@ -20,6 +20,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     private final RateLimiterService rateLimiterService;
 
+    @org.springframework.beans.factory.annotation.Value("${crowdfund.ratelimit.trust-forwarded-header:false}")
+    private boolean trustForwardedHeader;
+
     public RateLimitingFilter(RateLimiterService rateLimiterService) {
         this.rateLimiterService = rateLimiterService;
     }
@@ -61,9 +64,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     }
 
     private String getClientIp(HttpServletRequest request) {
-        String xf = request.getHeader("X-Forwarded-For");
-        if (xf != null && !xf.isBlank()) {
-            return xf.split(",")[0].trim();
+        if (trustForwardedHeader) {
+            String xf = request.getHeader("X-Forwarded-For");
+            if (xf != null && !xf.isBlank()) {
+                return xf.split(",")[0].trim();
+            }
         }
         return request.getRemoteAddr();
     }

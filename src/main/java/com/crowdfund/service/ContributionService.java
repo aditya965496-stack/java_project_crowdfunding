@@ -297,6 +297,22 @@ public class ContributionService {
     }
 
     @Transactional(readOnly = true)
+    public java.util.Optional<Contribution> findById(Long id) {
+        if (id == null) {
+            return java.util.Optional.empty();
+        }
+        return contributionRepository.findById(id);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Optional<Contribution> findByUtrNumber(String utrNumber) {
+        if (utrNumber == null || utrNumber.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        return contributionRepository.findByUtrNumber(utrNumber.trim());
+    }
+
+    @Transactional(readOnly = true)
     public long count() {
         return contributionRepository.count();
     }

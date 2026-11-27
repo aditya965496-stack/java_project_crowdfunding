@@ -103,9 +103,16 @@ public class ActivityMonitorView extends VerticalLayout {
     protected void onAttach(AttachEvent event) {
         super.onAttach(event);
         UI ui = event.getUI();
-        executor = Executors.newSingleThreadScheduledExecutor();
+        executor = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "activity-monitor-poller");
+            t.setDaemon(true);
+            return t;
+        });
         pollingTask = executor.scheduleAtFixedRate(() -> {
-            ui.access(this::refreshGrid);
+            try {
+                ui.access(this::refreshGrid);
+            } catch (com.vaadin.flow.component.UIDetachedException ignored) {
+            }
         }, 5, 5, TimeUnit.SECONDS);
     }
 

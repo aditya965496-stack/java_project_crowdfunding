@@ -1,10 +1,15 @@
 package com.crowdfund.ui.admin;
 
+import com.crowdfund.entity.PasswordResetRequest;
+import com.crowdfund.entity.ResetRequestStatus;
 import com.crowdfund.entity.Role;
 import com.crowdfund.entity.User;
 import com.crowdfund.security.AuthenticatedUser;
+import com.crowdfund.service.PasswordResetService;
 import com.crowdfund.service.UserService;
 import com.crowdfund.ui.common.MainLayout;
+import com.crowdfund.ui.common.UiComponents;
+import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.combobox.ComboBox;
@@ -13,11 +18,15 @@ import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.GridVariant;
+import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
+import com.vaadin.flow.component.html.H3;
+import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.notification.NotificationVariant;
+import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.EmailField;
@@ -31,8 +40,7 @@ import jakarta.annotation.security.RolesAllowed;
 import java.time.format.DateTimeFormatter;
 
 /**
- * Full CRUD for managing platform users. Supports search, role badges,
- * inline edit/delete with confirmation, and user creation dialogs.
+ * Full CRUD for managing platform users and approving non-admin password reset requests.
  */
 @Route(value = "admin/users", layout = MainLayout.class)
 @PageTitle("User Management | CrowdFund")
@@ -40,13 +48,17 @@ import java.time.format.DateTimeFormatter;
 public class UserManagementView extends VerticalLayout {
 
     private final UserService userService;
+    private final PasswordResetService passwordResetService;
     private final AuthenticatedUser authenticatedUser;
     private final Grid<User> grid = new Grid<>(User.class, false);
+    private final Grid<PasswordResetRequest> resetGrid = new Grid<>(PasswordResetRequest.class, false);
     private final TextField searchField = new TextField();
 
     public UserManagementView(UserService userService,
+                              PasswordResetService passwordResetService,
                               AuthenticatedUser authenticatedUser) {
         this.userService = userService;
+        this.passwordResetService = passwordResetService;
         this.authenticatedUser = authenticatedUser;
 
         setPadding(true);
@@ -55,7 +67,7 @@ public class UserManagementView extends VerticalLayout {
         H2 heading = new H2("User Management");
 
         // Toolbar
-        searchField.setPlaceholder("Search by name or email...");
+        searchField.setPlaceholder("Search by name or email");
         searchField.setPrefixComponent(VaadinIcon.SEARCH.create());
         searchField.setClearButtonVisible(true);
         searchField.addValueChangeListener(e -> refreshGrid());
@@ -68,11 +80,19 @@ public class UserManagementView extends VerticalLayout {
         toolbar.setWidthFull();
         toolbar.expand(searchField);
 
-        // Grid setup
         configureGrid();
         refreshGrid();
 
-        add(heading, toolbar, grid);
+        H3 resetHeading = new H3("Password Reset Requests (Creators & Contributors)");
+        resetHeading.getStyle().set("margin", "16px 0 0 0").set("font-weight", "500");
+
+        Paragraph resetNote = new Paragraph("Approve requests to issue a 30-minute one-time reset code. Administrator accounts cannot use this flow.");
+        resetNote.getStyle().set("margin", "0").set("font-size", "13px").set("color", UiComponents.COLOR_TEXT_SECONDARY);
+
+        configureResetGrid();
+        refreshResetGrid();
+
+        add(heading, toolbar, grid, resetHeading, resetNote, resetGrid);
     }
 
     private void configureGrid() {
@@ -118,6 +138,120 @@ public class UserManagementView extends VerticalLayout {
         grid.setPageSize(20);
     }
 
+    private void configureResetGrid() {
+        resetGrid.addColumn(req -> req.getRequestedAt() != null
+                ? req.getRequestedAt().format(DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm"))
+                : "-").setHeader("Requested").setWidth("150px");
+        resetGrid.addColumn(req -> req.getUser() != null
+                ? req.getUser().getName() + " (" + req.getUser().getEmail() + ")"
+                : "-").setHeader("User").setWidth("240px");
+        resetGrid.addColumn(req -> req.getUser() != null ? req.getUser().getRole().name() : "-")
+                .setHeader("Role").setWidth("120px");
+        resetGrid.addColumn(req -> req.getReason() != null && !req.getReason().isBlank() ? req.getReason() : "-")
+                .setHeader("Reason");
+        resetGrid.addColumn(new ComponentRenderer<>(req -> {
+            Span badge = new Span(req.getStatus().name());
+            badge.getElement().getThemeList().add("badge small");
+            switch (req.getStatus()) {
+                case PENDING -> badge.getElement().getThemeList().add("contrast");
+                case APPROVED -> badge.getElement().getThemeList().add("primary");
+                case COMPLETED -> badge.getElement().getThemeList().add("success");
+                case REJECTED -> badge.getElement().getThemeList().add("error");
+            }
+            return badge;
+        })).setHeader("Status").setWidth("120px");
+        resetGrid.addColumn(new ComponentRenderer<>(req -> {
+            if (req.getStatus() != ResetRequestStatus.PENDING) {
+                return new Span("-");
+            }
+            Button approveBtn = new Button("Approve & Issue Code", VaadinIcon.CHECK.create());
+            approveBtn.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_PRIMARY);
+            approveBtn.addClickListener(e -> handleApproveReset(req));
+
+            Button rejectBtn = new Button("Reject", VaadinIcon.CLOSE.create());
+            rejectBtn.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_ERROR);
+            rejectBtn.addClickListener(e -> handleRejectReset(req));
+
+            HorizontalLayout actions = new HorizontalLayout(approveBtn, rejectBtn);
+            actions.setSpacing(true);
+            return actions;
+        })).setHeader("Actions").setAutoWidth(true);
+
+        resetGrid.addThemeVariants(GridVariant.LUMO_ROW_STRIPES);
+        resetGrid.setWidthFull();
+        resetGrid.setAllRowsVisible(true);
+    }
+
+    private void handleApproveReset(PasswordResetRequest req) {
+        try {
+            User admin = authenticatedUser.get().orElseThrow();
+            String code = passwordResetService.approveRequest(req.getId(), admin);
+            refreshResetGrid();
+            openIssuedCodeDialog(req.getUser().getEmail(), code);
+        } catch (Exception ex) {
+            Notification.show(ex.getMessage(), 4000, Notification.Position.MIDDLE)
+                    .addThemeVariants(NotificationVariant.LUMO_ERROR);
+        }
+    }
+
+    private void handleRejectReset(PasswordResetRequest req) {
+        try {
+            User admin = authenticatedUser.get().orElseThrow();
+            passwordResetService.rejectRequest(req.getId(), admin);
+            Notification.show("Password reset request rejected", 3000, Notification.Position.MIDDLE)
+                    .addThemeVariants(NotificationVariant.LUMO_CONTRAST);
+            refreshResetGrid();
+        } catch (Exception ex) {
+            Notification.show(ex.getMessage(), 4000, Notification.Position.MIDDLE)
+                    .addThemeVariants(NotificationVariant.LUMO_ERROR);
+        }
+    }
+
+    private void openIssuedCodeDialog(String email, String code) {
+        Dialog dialog = new Dialog();
+        dialog.setHeaderTitle("One-Time Reset Code Issued");
+        dialog.setWidth("min(440px, 95vw)");
+
+        Paragraph info = new Paragraph("Share this code with " + email + ". It expires in 30 minutes and will not be displayed again.");
+        info.getStyle().set("margin", "0").set("font-size", "14px").set("color", UiComponents.COLOR_TEXT_SECONDARY);
+
+        Span codeText = new Span(code);
+        codeText.getStyle()
+                .set("font-family", "monospace")
+                .set("font-size", "22px")
+                .set("font-weight", "600")
+                .set("letter-spacing", "2px")
+                .set("color", UiComponents.COLOR_TEXT_PRIMARY);
+
+        Button copyBtn = new Button("Copy", VaadinIcon.COPY.create(), e -> {
+            UI.getCurrent().getPage().executeJs("navigator.clipboard.writeText($0)", code);
+            Notification.show("Reset code copied", 2000, Notification.Position.BOTTOM_CENTER)
+                    .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
+        });
+        copyBtn.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_TERTIARY);
+
+        HorizontalLayout codeBox = new HorizontalLayout(codeText, copyBtn);
+        codeBox.setWidthFull();
+        codeBox.setJustifyContentMode(FlexComponent.JustifyContentMode.BETWEEN);
+        codeBox.setDefaultVerticalComponentAlignment(FlexComponent.Alignment.CENTER);
+        codeBox.getStyle()
+                .set("background", UiComponents.COLOR_BG_PAGE)
+                .set("border", "1px solid " + UiComponents.COLOR_HAIRLINE)
+                .set("border-radius", "8px")
+                .set("padding", "12px 16px");
+
+        VerticalLayout content = new VerticalLayout(info, codeBox);
+        content.setPadding(false);
+        content.setSpacing(false);
+        content.getStyle().set("gap", "16px");
+        dialog.add(content);
+
+        Button closeBtn = new Button("Done", e -> dialog.close());
+        closeBtn.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        dialog.getFooter().add(closeBtn);
+        dialog.open();
+    }
+
     private void refreshGrid() {
         String search = searchField.getValue();
         if (search != null && !search.isBlank()) {
@@ -126,6 +260,10 @@ public class UserManagementView extends VerticalLayout {
         } else {
             grid.setItems(userService.findAll());
         }
+    }
+
+    private void refreshResetGrid() {
+        resetGrid.setItems(passwordResetService.findAllRequests());
     }
 
     private void openUserDialog(User existing) {
