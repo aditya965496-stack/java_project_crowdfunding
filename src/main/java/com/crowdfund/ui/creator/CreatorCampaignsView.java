@@ -308,7 +308,8 @@ public class CreatorCampaignsView extends VerticalLayout {
         } else {
             content.add(contribHeader);
             Grid<Contribution> contribGrid = new Grid<>(Contribution.class, false);
-            contribGrid.addColumn(c -> c.getContributor().getName()).setHeader("Contributor");
+            contribGrid.addColumn(c -> c.getContributor() != null ? c.getContributor().getName() : "Anonymous")
+                    .setHeader("Contributor");
             contribGrid.addColumn(c -> "₹" + c.getAmount().toPlainString()).setHeader("Amount");
             contribGrid.addColumn(c -> c.getPaymentMethod() != null ? c.getPaymentMethod() : "N/A")
                     .setHeader("Method");

@@ -30,8 +30,8 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        // Only apply rate limiting to /api/** endpoints
-        return !path.startsWith("/api/");
+        boolean isLoginPost = "/login".equals(path) && "POST".equalsIgnoreCase(request.getMethod());
+        return !path.startsWith("/api/") && !isLoginPost;
     }
 
     @Override
@@ -41,10 +41,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
         String clientIp = getClientIp(request);
         String path = request.getRequestURI();
-        String limitKey = "api:" + path + ":" + clientIp;
+        boolean isLoginPost = "/login".equals(path) && "POST".equalsIgnoreCase(request.getMethod());
+        String limitKey = (isLoginPost ? "login:" : "api:" + path + ":") + clientIp;
 
-        // Webhook endpoints allow 60/min, others 100/min
-        int capacity = path.startsWith("/api/webhooks") ? 60 : 100;
+        // Login POST allows 15/min, webhook endpoints 60/min, other APIs 100/min
+        int capacity = isLoginPost ? 15 : (path.startsWith("/api/webhooks") ? 60 : 100);
         RateLimiterService.RateLimitResult result = rateLimiterService.checkRateLimit(
                 limitKey, capacity, Duration.ofMinutes(1));
 

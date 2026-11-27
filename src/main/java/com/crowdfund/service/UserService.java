@@ -190,6 +190,9 @@ public class UserService {
             throw new BusinessRuleException("Only administrators can delete users");
         }
         User user = findById(userId);
+        if (user.getId().equals(admin.getId())) {
+            throw new BusinessRuleException("Administrators cannot delete their own account");
+        }
         if (!user.getCampaigns().isEmpty() || !user.getContributions().isEmpty()) {
             deactivateUser(userId, admin);
             return;

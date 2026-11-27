@@ -71,7 +71,10 @@ public class ContributionService {
         if (utrNumber == null || utrNumber.trim().length() < 6) {
             throw new PaymentVerificationException("A valid 12-digit UPI UTR (Transaction Reference) is required.");
         }
-        String cleanUtr = utrNumber.trim();
+        String cleanUtr = com.crowdfund.util.InputSanitizer.validateAndSanitize("UTR number", utrNumber, 6, 64);
+        if (!cleanUtr.matches("^[A-Za-z0-9_-]{6,64}$")) {
+            throw new PaymentVerificationException("UTR number may only contain letters, digits, hyphens, and underscores.");
+        }
 
         if (contributionRepository.findByUtrNumber(cleanUtr).isPresent()) {
             throw new PaymentVerificationException("This UTR number (" + cleanUtr + ") has already been submitted.");
@@ -134,9 +137,12 @@ public class ContributionService {
         }
 
         LocalDateTime now = LocalDateTime.now();
+        String cleanNotes = (adminNotes != null && !adminNotes.isBlank())
+                ? com.crowdfund.util.InputSanitizer.sanitizeText(adminNotes)
+                : null;
         contribution.setVerifiedBy(adminUser);
         contribution.setVerifiedAt(now);
-        contribution.setAdminNotes(adminNotes != null ? adminNotes.trim() : null);
+        contribution.setAdminNotes(cleanNotes);
 
         if (approve) {
             contribution.setStatus(ContributionStatus.SUCCESS);
@@ -246,9 +252,8 @@ public class ContributionService {
         }
 
         BigDecimal minAmount = systemSettingService.getMinContributionAmount();
-        if (amount == null || amount.compareTo(minAmount) < 0) {
-            throw new BusinessRuleException("Minimum contribution amount is ₹" + minAmount);
-        }
+        com.crowdfund.util.InputSanitizer.validateAmount(
+                "Contribution amount", amount, minAmount, new BigDecimal("10000000.00"));
     }
 
     @Transactional(readOnly = true)

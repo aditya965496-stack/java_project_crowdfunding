@@ -235,6 +235,9 @@ public class CampaignService {
 
     @Transactional(readOnly = true)
     public List<CampaignUpdate> getUpdatesForCampaigns(List<Campaign> campaigns) {
+        if (campaigns == null || campaigns.isEmpty()) {
+            return List.of();
+        }
         return updateRepository.findByCampaignInOrderByPostedAtDesc(campaigns);
     }
 
@@ -246,6 +249,9 @@ public class CampaignService {
 
     @Transactional(readOnly = true)
     public List<Message> getMessagesForCampaigns(List<Campaign> campaigns) {
+        if (campaigns == null || campaigns.isEmpty()) {
+            return List.of();
+        }
         return messageRepository.findByCampaignInOrderBySentAtDesc(campaigns);
     }
 

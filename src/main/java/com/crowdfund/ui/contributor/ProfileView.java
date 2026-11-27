@@ -71,15 +71,24 @@ public class ProfileView extends VerticalLayout {
 
         Button saveBtn = new Button("Update Profile", event -> {
             try {
+                String oldEmail = user.getEmail();
+                String newEmail = emailField.getValue().trim();
                 userService.updateUser(user.getId(),
                         nameField.getValue().trim(),
-                        emailField.getValue().trim(),
+                        newEmail,
                         passwordField.getValue().isBlank() ? null : passwordField.getValue(),
                         null, // keep same role
                         user);
-                Notification.show("Profile updated successfully",
-                        3000, Notification.Position.MIDDLE)
-                        .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
+                if (!oldEmail.equalsIgnoreCase(newEmail)) {
+                    Notification.show("Email updated. Please sign in again with your new email",
+                            4000, Notification.Position.MIDDLE)
+                            .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
+                    authenticatedUser.logout();
+                } else {
+                    Notification.show("Profile updated successfully",
+                            3000, Notification.Position.MIDDLE)
+                            .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
+                }
             } catch (Exception e) {
                 Notification.show(e.getMessage(),
                         4000, Notification.Position.MIDDLE)

@@ -61,6 +61,9 @@ public class User {
     @OneToMany(mappedBy = "contributor", cascade = CascadeType.ALL, orphanRemoval = false)
     private List<Contribution> contributions = new ArrayList<>();
 
+    @OneToMany(mappedBy = "user", cascade = CascadeType.REMOVE, orphanRemoval = true)
+    private List<PasswordResetRequest> passwordResetRequests = new ArrayList<>();
+
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();

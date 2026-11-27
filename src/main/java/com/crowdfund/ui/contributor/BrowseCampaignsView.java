@@ -343,8 +343,9 @@ public class BrowseCampaignsView extends VerticalLayout {
         submitBtn.setDisableOnClick(true);
 
         submitBtn.addClickListener(e -> {
-            if (amountField.isEmpty() || utrField.isEmpty()) {
-                Notification.show("Please enter the contribution amount and UTR number.",
+            Double enteredAmount = amountField.getValue();
+            if (enteredAmount == null || utrField.isEmpty()) {
+                Notification.show("Please enter the contribution amount and UTR number",
                         3500, Notification.Position.MIDDLE)
                         .addThemeVariants(NotificationVariant.LUMO_ERROR);
                 submitBtn.setEnabled(true);
@@ -352,7 +353,7 @@ public class BrowseCampaignsView extends VerticalLayout {
             }
 
             if (screenshotPathRef.get() == null) {
-                Notification.show("Please upload the payment screenshot proof before submitting.",
+                Notification.show("Please upload the payment screenshot proof before submitting",
                         3500, Notification.Position.MIDDLE)
                         .addThemeVariants(NotificationVariant.LUMO_ERROR);
                 submitBtn.setEnabled(true);
@@ -364,7 +365,7 @@ public class BrowseCampaignsView extends VerticalLayout {
                 contributionService.submitUpiContribution(
                         campaign.getId(),
                         contributor,
-                        BigDecimal.valueOf(amountField.getValue()),
+                        BigDecimal.valueOf(enteredAmount),
                         utrField.getValue().trim(),
                         screenshotPathRef.get()
                 );

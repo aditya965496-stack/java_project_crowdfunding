@@ -10,7 +10,9 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -32,6 +34,9 @@ public class CoreDataInitializer {
     @Value("${crowdfund.security.admin.password}")
     private String adminPassword;
 
+    @Value("${crowdfund.seed.default-user-password:}")
+    private String defaultUserPassword;
+
     @Bean
     @Order(1)
     CommandLineRunner initCoreData(UserRepository userRepo,
@@ -41,7 +46,7 @@ public class CoreDataInitializer {
                                   ActivityLogRepository logRepo,
                                   PasswordEncoder encoder,
                                   SchemaMaintenanceJdbcDao schemaMaintenanceJdbcDao,
-                                  org.springframework.transaction.support.TransactionTemplate txTemplate) {
+                                  TransactionTemplate txTemplate) {
         return args -> {
             // ── Patch H2 Enum Check Constraints via DAO ──────────────
             schemaMaintenanceJdbcDao.patchContributionStatusConstraints();
@@ -73,10 +78,18 @@ public class CoreDataInitializer {
                     log.warn("Admin bootstrap credentials not configured; skipping root admin sync.");
                 }
 
+                // ── Default Creators & Contributors ────────────────────
+                if (defaultUserPassword != null && !defaultUserPassword.isBlank()) {
+                    ensureUser(userRepo, logRepo, encoder, "Aditya", "aditya@crowdfund.com", defaultUserPassword, Role.CREATOR);
+                    ensureUser(userRepo, logRepo, encoder, "Anand Kumar", "anand.kumar@crowdfund.com", defaultUserPassword, Role.CREATOR);
+                    ensureUser(userRepo, logRepo, encoder, "Netra Lakhera", "netra.lakhera@crowdfund.com", defaultUserPassword, Role.CONTRIBUTOR);
+                    ensureUser(userRepo, logRepo, encoder, "Sakshi", "sakshi@crowdfund.com", defaultUserPassword, Role.CONTRIBUTOR);
+                }
+
                 // ── Sample Pending UPI Payment for Admin Portal verification ──
                 try {
                     if (contribRepo.findByIdempotencyKey("IDEM-UPI-DEMO-VERIFY1").isEmpty()) {
-                        List<Campaign> campaigns = campaignRepo.findByStatus(CampaignStatus.ACTIVE, org.springframework.data.domain.Pageable.unpaged()).getContent();
+                        List<Campaign> campaigns = campaignRepo.findByStatus(CampaignStatus.ACTIVE, Pageable.unpaged()).getContent();
                         List<User> contributors = userRepo.findByRole(Role.CONTRIBUTOR);
 
                         if (!campaigns.isEmpty() && !contributors.isEmpty()) {
@@ -105,6 +118,19 @@ public class CoreDataInitializer {
                 }
             });
         };
+    }
+
+    private void ensureUser(UserRepository userRepo, ActivityLogRepository logRepo,
+                            PasswordEncoder encoder, String name, String email,
+                            String rawPassword, Role role) {
+        String normalizedEmail = email.trim().toLowerCase();
+        if (userRepo.findByEmail(normalizedEmail).isEmpty()) {
+            User user = new User(name, normalizedEmail, encoder.encode(rawPassword), role);
+            user = userRepo.save(user);
+            logRepo.save(new ActivityLog("USER_CREATED",
+                    "Seeded " + role.name() + " user: " + name + " (" + normalizedEmail + ")", user));
+            log.info("Created {} user: {} ({})", role, name, normalizedEmail);
+        }
     }
 
     private void ensureSetting(SystemSettingRepository repo, String key, String defaultValue) {

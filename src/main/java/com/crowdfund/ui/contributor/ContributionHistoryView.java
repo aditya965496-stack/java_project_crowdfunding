@@ -49,7 +49,7 @@ public class ContributionHistoryView extends VerticalLayout {
         grid.addColumn(c -> c.getCampaign() != null ? c.getCampaign().getTitle() : "N/A")
                 .setHeader("Campaign").setSortable(true).setWidth("200px");
 
-        grid.addColumn(c -> "₹" + c.getAmount().toPlainString())
+        grid.addColumn(c -> c.getAmount() != null ? "₹" + c.getAmount().toPlainString() : "-")
                 .setHeader("Amount").setSortable(true).setWidth("110px");
 
         grid.addColumn(c -> c.getPaymentMethod() != null ? c.getPaymentMethod() : "UPI")

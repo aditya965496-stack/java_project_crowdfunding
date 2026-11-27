@@ -15,10 +15,7 @@ import java.util.Optional;
 
 /**
  * Loads user details from the database for Spring Security authentication.
- * <p>
- * The email address is used as the primary identifier. If "admin" is entered,
- * it resolves to the configured administrator account.
- * </p>
+ * Supports case-insensitive email login as well as unique display name or username prefix lookup.
  */
 @Service
 public class UserDetailsServiceImpl implements UserDetailsService {
@@ -39,9 +36,24 @@ public class UserDetailsServiceImpl implements UserDetailsService {
             throw new UsernameNotFoundException("Identifier cannot be blank");
         }
         String trimmed = identifier.trim();
-        Optional<User> userOpt = userRepository.findByEmail(trimmed);
+
+        Optional<User> userOpt = userRepository.findByEmailIgnoreCase(trimmed);
+        if (userOpt.isEmpty()) {
+            userOpt = userRepository.findByEmail(trimmed);
+        }
         if (userOpt.isEmpty() && trimmed.equalsIgnoreCase("admin")) {
-            userOpt = userRepository.findByEmail(adminEmail);
+            userOpt = userRepository.findByEmailIgnoreCase(adminEmail);
+        }
+        if (userOpt.isEmpty() && !trimmed.contains("@")) {
+            List<User> byName = userRepository.findByNameIgnoreCase(trimmed);
+            if (byName != null && byName.size() == 1) {
+                userOpt = Optional.of(byName.get(0));
+            } else {
+                List<User> byPrefix = userRepository.findByEmailStartingWithIgnoreCase(trimmed + "@");
+                if (byPrefix != null && byPrefix.size() == 1) {
+                    userOpt = Optional.of(byPrefix.get(0));
+                }
+            }
         }
 
         User user = userOpt.orElseThrow(() -> new UsernameNotFoundException(
@@ -50,10 +62,10 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         return new org.springframework.security.core.userdetails.User(
                 user.getEmail(),
                 user.getPasswordHash(),
-                user.isActive(),   // enabled
-                true,              // accountNonExpired
-                true,              // credentialsNonExpired
-                true,              // accountNonLocked
+                user.isActive(),
+                true,
+                true,
+                true,
                 List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))
         );
     }
