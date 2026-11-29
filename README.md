@@ -286,4 +286,4 @@ mvn clean test
 This project was developed as part of an academic/hackathon submission. All rights reserved.
 This project is licensed under the [MIT License](LICENSE).
 
-## Developed by Aditya , Netra Lakhera , Anand Kumar , Sakshi students of Galgotias University pursuing the degree of B.Tech CSE
+## Developed by Aditya , Netra Lakhera , Anand Kumar and Sakshi students of Galgotias University pursuing the degree of B.Tech CSE
