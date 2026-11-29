@@ -54,4 +54,16 @@ public class SecurityConfig extends VaadinWebSecurity {
                 .requestMatchers("/h2-console/**").hasRole("ADMIN")
         );
 
-       
+       // Add rate-limiting filter
+        http.addFilterBefore(rateLimitingFilter, UsernamePasswordAuthenticationFilter.class);
+
+        // Security headers
+        http.headers(headers -> headers
+                .frameOptions(frame -> frame.sameOrigin())
+                .contentTypeOptions(content -> {})
+        );
+
+        super.configure(http);
+        setLoginView(http, LoginView.class);
+    }
+}
