@@ -25,12 +25,4 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .addResourceLocations(resourceLocation);
     }
 
-    @org.springframework.context.annotation.Bean
-    public org.springframework.boot.web.servlet.ServletRegistrationBean<com.crowdfund.servlet.PaymentReceiptServlet> paymentReceiptServletRegistration(
-            com.crowdfund.servlet.PaymentReceiptServlet paymentReceiptServlet) {
-        org.springframework.boot.web.servlet.ServletRegistrationBean<com.crowdfund.servlet.PaymentReceiptServlet> registration =
-                new org.springframework.boot.web.servlet.ServletRegistrationBean<>(paymentReceiptServlet, "/api/servlet/receipt");
-        registration.setLoadOnStartup(1);
-        return registration;
-    }
-}
+   
