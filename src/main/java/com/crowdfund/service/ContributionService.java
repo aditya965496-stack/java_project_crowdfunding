@@ -12,6 +12,7 @@ import com.crowdfund.service.payment.PaymentProcessor;
 import com.crowdfund.service.payment.PaymentProcessorFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -41,6 +42,9 @@ public class ContributionService {
     private final PaymentProcessorFactory paymentProcessorFactory;
     private final ConcurrentPaymentVerificationQueue verificationQueue;
     private final ContributionJdbcDao contributionJdbcDao;
+
+    @Value("${crowdfund.payment.upi-id:adityalive49@oksbi}")
+    private String configuredUpiId = "adityalive49@oksbi";
 
     public ContributionService(ContributionRepository contributionRepository,
                                CampaignService campaignService,
@@ -84,11 +88,12 @@ public class ContributionService {
             throw new PaymentVerificationException("Please upload a payment proof screenshot before submitting.");
         }
 
+        String targetUpiId = getConfiguredUpiId();
         // Polymorphic processing via paymentProcessorFactory
         PaymentProcessor processor = paymentProcessorFactory.getProcessor("UPI");
         PaymentContext context = new PaymentContext(
                 campaignId, contributor.getId(), amount, "UPI",
-                "adityalive49@oksbi", cleanUtr, screenshotPath, Collections.emptyMap()
+                targetUpiId, cleanUtr, screenshotPath, Collections.emptyMap()
         );
         PaymentExecutionResult execResult = processor.processPayment(context);
 
@@ -98,7 +103,7 @@ public class ContributionService {
         contribution.setContributor(contributor);
         contribution.setAmount(amount);
         contribution.setPaymentMethod("UPI");
-        contribution.setUpiId("adityalive49@oksbi");
+        contribution.setUpiId(targetUpiId);
         contribution.setUtrNumber(cleanUtr);
         contribution.setPaymentScreenshotPath(screenshotPath);
         contribution.setTransactionId(txId);
@@ -154,7 +159,7 @@ public class ContributionService {
             // Synchronize with raw JDBC DAO to demonstrate JDBC update operations
             try {
                 contributionJdbcDao.updatePaymentVerification(contributionId, ContributionStatus.SUCCESS,
-                        adminNotes, adminUser.getId(), now);
+                        cleanNotes, adminUser.getId(), now);
             } catch (Exception e) {
                 log.warn("JDBC DAO sync log: {}", e.getMessage());
             }
@@ -172,7 +177,7 @@ public class ContributionService {
             // Synchronize with raw JDBC DAO
             try {
                 contributionJdbcDao.updatePaymentVerification(contributionId, ContributionStatus.REJECTED,
-                        adminNotes, adminUser.getId(), now);
+                        cleanNotes, adminUser.getId(), now);
             } catch (Exception e) {
                 log.warn("JDBC DAO sync log: {}", e.getMessage());
             }
@@ -320,5 +325,11 @@ public class ContributionService {
     @Transactional(readOnly = true)
     public long count() {
         return contributionRepository.count();
+    }
+
+    public String getConfiguredUpiId() {
+        return (configuredUpiId != null && !configuredUpiId.isBlank())
+                ? configuredUpiId.trim()
+                : "adityalive49@oksbi";
     }
 }

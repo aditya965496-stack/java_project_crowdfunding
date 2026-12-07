@@ -65,6 +65,7 @@ public class CampaignService {
         String cleanDesc = InputSanitizer.validateAndSanitize("Campaign description", description, 10, 5000);
         InputSanitizer.validateAmount("Goal amount", goalAmount, BigDecimal.valueOf(1.00), BigDecimal.valueOf(100000000.00));
         InputSanitizer.validateFutureDeadline(deadline, 365);
+        String safeImageUrl = InputSanitizer.validateSafeImageUrl(imageUrl);
 
         Campaign campaign = new Campaign();
         campaign.setTitle(cleanTitle);
@@ -72,7 +73,7 @@ public class CampaignService {
         campaign.setGoalAmount(goalAmount);
         campaign.setDeadline(deadline);
         campaign.setCategory(category != null ? InputSanitizer.sanitizeText(category) : "General");
-        campaign.setImageUrl(imageUrl);
+        campaign.setImageUrl(safeImageUrl);
         campaign.setCreator(creator);
         campaign.setStatus(CampaignStatus.PENDING);
         campaign = campaignRepository.save(campaign);
@@ -171,6 +172,9 @@ public class CampaignService {
      */
     public Campaign updateCampaign(Long campaignId, String title, String description,
                                     String category, String imageUrl, User creator) {
+        if (creator == null) {
+            throw new BusinessRuleException("You can only edit your own campaigns");
+        }
         Campaign campaign = findById(campaignId);
         boolean isOwner = campaign.getCreator().getId().equals(creator.getId());
         boolean isAdmin = creator.getRole() == Role.ADMIN;
@@ -181,7 +185,7 @@ public class CampaignService {
         campaign.setDescription(InputSanitizer.validateAndSanitize("Campaign description", description, 10, 5000));
         campaign.setCategory(category != null ? InputSanitizer.sanitizeText(category) : "General");
         if (imageUrl != null) {
-            campaign.setImageUrl(imageUrl);
+            campaign.setImageUrl(InputSanitizer.validateSafeImageUrl(imageUrl));
         }
         return campaignRepository.save(campaign);
     }
@@ -239,6 +243,18 @@ public class CampaignService {
             return List.of();
         }
         return updateRepository.findByCampaignInOrderByPostedAtDesc(campaigns);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Message> getMessages(Long campaignId, User requester) {
+        Campaign campaign = findById(campaignId);
+        boolean isOwner = requester != null && campaign.getCreator() != null
+                && campaign.getCreator().getId().equals(requester.getId());
+        boolean isAdmin = requester != null && requester.getRole() == Role.ADMIN;
+        if (!isOwner && !isAdmin) {
+            throw new BusinessRuleException("Only the campaign creator or an administrator can view campaign messages.");
+        }
+        return messageRepository.findByCampaignOrderBySentAtDesc(campaign);
     }
 
     @Transactional(readOnly = true)

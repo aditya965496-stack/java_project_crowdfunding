@@ -1,6 +1,5 @@
 package com.crowdfund.ui.admin;
 
-import com.crowdfund.entity.SystemSetting;
 import com.crowdfund.security.AuthenticatedUser;
 import com.crowdfund.service.ActivityLogService;
 import com.crowdfund.service.SystemSettingService;
@@ -25,16 +24,9 @@ import jakarta.annotation.security.RolesAllowed;
 @RolesAllowed("ADMIN")
 public class SystemSettingsView extends VerticalLayout {
 
-    private final SystemSettingService settingService;
-    private final ActivityLogService activityLogService;
-    private final AuthenticatedUser authenticatedUser;
-
     public SystemSettingsView(SystemSettingService settingService,
                               ActivityLogService activityLogService,
                               AuthenticatedUser authenticatedUser) {
-        this.settingService = settingService;
-        this.activityLogService = activityLogService;
-        this.authenticatedUser = authenticatedUser;
 
         setPadding(true);
         setSpacing(true);

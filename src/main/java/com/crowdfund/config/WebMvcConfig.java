@@ -19,9 +19,10 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();
-        String resourceLocation = "file:" + uploadPath.toString().replace('\\', '/') + "/";
-        registry.addResourceHandler("/uploads/**")
+        Path campaignUploadPath = Paths.get(uploadDir, "campaigns").toAbsolutePath().normalize();
+        String resourceLocation = "file:" + campaignUploadPath.toString().replace('\\', '/') + "/";
+        // Only public campaign cover images are served statically; payment proofs go through PaymentProofController.
+        registry.addResourceHandler("/uploads/campaigns/**")
                 .addResourceLocations(resourceLocation);
     }
 

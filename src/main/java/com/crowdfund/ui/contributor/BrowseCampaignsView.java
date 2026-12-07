@@ -1,5 +1,6 @@
 package com.crowdfund.ui.contributor;
 
+import com.crowdfund.controller.PaymentProofController;
 import com.crowdfund.entity.Campaign;
 import com.crowdfund.entity.User;
 import com.crowdfund.security.AuthenticatedUser;
@@ -9,6 +10,7 @@ import com.crowdfund.service.FileUploadService;
 import com.crowdfund.service.SystemSettingService;
 import com.crowdfund.ui.common.MainLayout;
 import com.crowdfund.ui.common.UiComponents;
+import com.vaadin.flow.server.VaadinServletRequest;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
@@ -255,7 +257,8 @@ public class BrowseCampaignsView extends VerticalLayout {
         Span upiTitle = new Span("2. Pay via UPI to Official ID:");
         upiTitle.getStyle().set("font-weight", "600").set("color", "#166534").set("display", "block");
 
-        H3 upiIdText = new H3(UPI_ID);
+        String targetUpiId = contributionService.getConfiguredUpiId();
+        H3 upiIdText = new H3(targetUpiId);
         upiIdText.getStyle()
                 .set("margin", "6px 0")
                 .set("color", "#15803d")
@@ -265,8 +268,8 @@ public class BrowseCampaignsView extends VerticalLayout {
         Button copyBtn = new Button("Copy UPI ID", VaadinIcon.COPY.create());
         copyBtn.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_TERTIARY);
         copyBtn.addClickListener(e -> {
-            UI.getCurrent().getPage().executeJs("navigator.clipboard.writeText($0)", UPI_ID);
-            Notification.show("UPI ID copied: " + UPI_ID, 2500, Notification.Position.BOTTOM_CENTER)
+            UI.getCurrent().getPage().executeJs("navigator.clipboard.writeText($0)", targetUpiId);
+            Notification.show("UPI ID copied: " + targetUpiId, 2500, Notification.Position.BOTTOM_CENTER)
                     .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
         });
 
@@ -305,8 +308,7 @@ public class BrowseCampaignsView extends VerticalLayout {
         previewImage.getStyle().set("border-radius", "6px").set("border", "1px solid #e2e8f0").set("margin-top", "6px");
 
         upload.addSucceededListener(event -> {
-            try {
-                InputStream is = buffer.getInputStream();
+            try (InputStream is = buffer.getInputStream()) {
                 String savedPath = fileUploadService.storePaymentScreenshot(
                         is,
                         event.getFileName(),
@@ -314,6 +316,7 @@ public class BrowseCampaignsView extends VerticalLayout {
                         event.getContentLength()
                 );
                 screenshotPathRef.set(savedPath);
+                registerPendingProofInSession(savedPath);
                 uploadStatus.setText("✓ Screenshot uploaded: " + event.getFileName());
                 uploadStatus.getStyle().set("color", "var(--lumo-success-color)");
                 previewImage.setSrc(savedPath);
@@ -385,5 +388,21 @@ public class BrowseCampaignsView extends VerticalLayout {
         Button cancelBtn = new Button("Cancel", e -> dialog.close());
         dialog.getFooter().add(cancelBtn, submitBtn);
         dialog.open();
+    }
+
+    @SuppressWarnings("unchecked")
+    private void registerPendingProofInSession(String proofPath) {
+        VaadinServletRequest req = VaadinServletRequest.getCurrent();
+        if (req == null) {
+            return;
+        }
+        var session = req.getHttpServletRequest().getSession(true);
+        java.util.Set<String> pending = (java.util.Set<String>) session.getAttribute(
+                PaymentProofController.SESSION_PENDING_PROOFS_KEY);
+        if (pending == null) {
+            pending = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+            session.setAttribute(PaymentProofController.SESSION_PENDING_PROOFS_KEY, pending);
+        }
+        pending.add(proofPath);
     }
 }

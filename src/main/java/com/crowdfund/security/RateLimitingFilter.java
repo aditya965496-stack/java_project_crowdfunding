@@ -29,7 +29,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getRequestURI();
+        String path = resolvePath(request);
         boolean isLoginPost = "/login".equals(path) && "POST".equalsIgnoreCase(request.getMethod());
         return !path.startsWith("/api/") && !isLoginPost;
     }
@@ -40,7 +40,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
                                     FilterChain filterChain) throws ServletException, IOException {
 
         String clientIp = getClientIp(request);
-        String path = request.getRequestURI();
+        String path = resolvePath(request);
         boolean isLoginPost = "/login".equals(path) && "POST".equalsIgnoreCase(request.getMethod());
         String limitKey = (isLoginPost ? "login:" : "api:" + path + ":") + clientIp;
 
@@ -62,6 +62,18 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private String resolvePath(HttpServletRequest request) {
+        String raw = request.getRequestURI();
+        if (raw == null) {
+            return "";
+        }
+        int semicolon = raw.indexOf(';');
+        if (semicolon >= 0) {
+            raw = raw.substring(0, semicolon);
+        }
+        return raw.replaceAll("/{2,}", "/");
     }
 
     private String getClientIp(HttpServletRequest request) {

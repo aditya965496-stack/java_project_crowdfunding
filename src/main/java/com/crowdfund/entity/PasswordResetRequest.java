@@ -51,6 +51,9 @@ public class PasswordResetRequest {
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 
+    @Column(name = "failed_attempts")
+    private Integer failedAttempts = 0;
+
     @PrePersist
     protected void onCreate() {
         if (this.requestedAt == null) {
@@ -146,5 +149,13 @@ public class PasswordResetRequest {
 
     public void setCompletedAt(LocalDateTime completedAt) {
         this.completedAt = completedAt;
+    }
+
+    public int getFailedAttempts() {
+        return failedAttempts != null ? failedAttempts : 0;
+    }
+
+    public void setFailedAttempts(int failedAttempts) {
+        this.failedAttempts = failedAttempts;
     }
 }

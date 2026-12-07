@@ -129,4 +129,19 @@ class SecurityAuthorizationTest {
         );
         assertTrue(ex.getMessage().contains("Only administrators can create users"));
     }
+
+    @Test
+    @DisplayName("should block another creator from reading campaign messages")
+    void shouldPreventCrossCreatorMessageAccess() {
+        Campaign campaign = new Campaign();
+        campaign.setId(55L);
+        campaign.setCreator(creator1);
+
+        when(campaignRepository.findById(55L)).thenReturn(Optional.of(campaign));
+
+        BusinessRuleException ex = assertThrows(BusinessRuleException.class, () ->
+                campaignService.getMessages(55L, creator2)
+        );
+        assertTrue(ex.getMessage().contains("Only the campaign creator"));
+    }
 }

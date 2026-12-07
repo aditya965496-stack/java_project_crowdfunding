@@ -6,7 +6,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,7 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
-import java.util.Arrays;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -50,7 +49,7 @@ public class FileUploadService {
      */
     public String storeCampaignImage(InputStream inputStream, String originalFilename,
                                     String reportedMimeType, long contentLength) throws IOException {
-        return storeImage(inputStream, reportedMimeType, contentLength, "campaigns", "");
+        return storeImage(inputStream, originalFilename, reportedMimeType, contentLength, "campaigns", "");
     }
 
     /**
@@ -58,10 +57,10 @@ public class FileUploadService {
      */
     public String storePaymentScreenshot(InputStream inputStream, String originalFilename,
                                          String reportedMimeType, long contentLength) throws IOException {
-        return storeImage(inputStream, reportedMimeType, contentLength, "payments", "upi_");
+        return storeImage(inputStream, originalFilename, reportedMimeType, contentLength, "payments", "upi_");
     }
 
-    private String storeImage(InputStream inputStream, String reportedMimeType,
+    private String storeImage(InputStream inputStream, String originalFilename, String reportedMimeType,
                               long contentLength, String subDir, String filePrefix) throws IOException {
         if (inputStream == null) {
             throw new BusinessRuleException("Upload stream is empty.");
@@ -71,8 +70,18 @@ public class FileUploadService {
             throw new BusinessRuleException("File size exceeds maximum permitted limit of " + (maxFileSizeBytes / (1024 * 1024)) + " MB.");
         }
 
-        if (reportedMimeType == null || !ALLOWED_MIME_TYPES.contains(reportedMimeType.toLowerCase())) {
+        if (reportedMimeType == null || !ALLOWED_MIME_TYPES.contains(reportedMimeType.toLowerCase(Locale.ROOT))) {
             throw new BusinessRuleException("Invalid file type: " + reportedMimeType + ". Only JPEG, PNG, and WebP images are allowed.");
+        }
+
+        if (originalFilename != null && !originalFilename.isBlank()) {
+            int dotIdx = originalFilename.lastIndexOf('.');
+            if (dotIdx >= 0 && dotIdx < originalFilename.length() - 1) {
+                String ext = originalFilename.substring(dotIdx + 1).toLowerCase(Locale.ROOT);
+                if (!ALLOWED_EXTENSIONS.contains(ext)) {
+                    throw new BusinessRuleException("Unsupported file extension: ." + ext);
+                }
+            }
         }
 
         byte[] fileBytes = inputStream.readNBytes((int) maxFileSizeBytes + 1);
@@ -80,7 +89,7 @@ public class FileUploadService {
             throw new BusinessRuleException("File size exceeds maximum limit of " + (maxFileSizeBytes / (1024 * 1024)) + " MB.");
         }
 
-        String detectedExtension = detectAndValidateExtension(fileBytes, null);
+        String detectedExtension = detectAndValidateExtension(fileBytes);
 
         Path targetDir = Paths.get(uploadBaseDir, subDir).toAbsolutePath().normalize();
         Files.createDirectories(targetDir);
@@ -100,7 +109,7 @@ public class FileUploadService {
         return "/uploads/" + subDir + "/" + safeFileName;
     }
 
-    private String detectAndValidateExtension(byte[] bytes, String originalFilename) {
+    private String detectAndValidateExtension(byte[] bytes) {
         if (bytes == null || bytes.length < 12) {
             throw new BusinessRuleException("File is empty or too small to be a valid image.");
         }

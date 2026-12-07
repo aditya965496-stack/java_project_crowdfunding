@@ -1,17 +1,14 @@
 package com.crowdfund;
 
 import com.vaadin.flow.component.page.AppShellConfigurator;
-import com.vaadin.flow.component.page.Push;
 import com.vaadin.flow.component.page.Viewport;
-import com.vaadin.flow.shared.communication.PushMode;
-import com.vaadin.flow.shared.ui.Transport;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Entry point for the CrowdFund Platform.
- * Configured as AppShellConfigurator with responsive viewport and network push support.
+ * Configured as AppShellConfigurator with responsive viewport support.
  */
 @SpringBootApplication
 @EnableScheduling

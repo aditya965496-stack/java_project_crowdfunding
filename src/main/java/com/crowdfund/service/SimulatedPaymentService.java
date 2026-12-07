@@ -145,6 +145,14 @@ public class SimulatedPaymentService implements PaymentService {
         InputSanitizer.validateAmount("Payment amount", amount,
                 BigDecimal.valueOf(1.00), BigDecimal.valueOf(1000000.00));
 
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            Optional<Contribution> existing = contributionRepository.findByIdempotencyKey(idempotencyKey);
+            if (existing.isPresent()) {
+                log.info("Idempotent failed-payment hit for key {}: returning existing contribution.", idempotencyKey);
+                return existing.get();
+            }
+        }
+
         Campaign campaign = campaignRepository.findById(campaignId)
                 .orElseThrow(() -> new ResourceNotFoundException("Campaign not found: " + campaignId));
 

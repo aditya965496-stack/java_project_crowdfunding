@@ -38,6 +38,7 @@ public class PasswordResetService {
     private static final String CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int CODE_LENGTH = 8;
     private static final int CODE_TTL_MINUTES = 30;
+    static final int MAX_FAILED_ATTEMPTS = 5;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final PasswordResetRequestRepository resetRequestRepository;
@@ -171,8 +172,9 @@ public class PasswordResetService {
 
     /**
      * Completes a password reset using an admin-issued one-time code.
-     * Explicitly blocks ADMIN accounts.
+     * Explicitly blocks ADMIN accounts and locks out after 5 wrong guesses.
      */
+    @Transactional(noRollbackFor = BusinessRuleException.class)
     public void completeReset(String email, String resetCode, String newPassword) {
         String cleanEmail = InputSanitizer.validateEmail(email);
 
@@ -200,8 +202,12 @@ public class PasswordResetService {
                 .findFirstByUserAndStatusInOrderByRequestedAtDesc(user, List.of(ResetRequestStatus.APPROVED))
                 .orElseThrow(() -> new BusinessRuleException("Invalid or expired reset code."));
 
-        if (req.getExpiresAt() == null || req.getExpiresAt().isBefore(LocalDateTime.now()) || req.getTokenHash() == null) {
-            throw new BusinessRuleException("This reset code has expired. Please submit a new request.");
+        if (req.getExpiresAt() == null || req.getExpiresAt().isBefore(LocalDateTime.now())
+                || req.getTokenHash() == null || req.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
+            req.setStatus(ResetRequestStatus.REJECTED);
+            req.setTokenHash(null);
+            resetRequestRepository.save(req);
+            throw new BusinessRuleException("This reset code has expired or is locked. Please submit a new request.");
         }
 
         String normalizedCode = resetCode.trim().toUpperCase();
@@ -211,6 +217,13 @@ public class PasswordResetService {
                 req.getTokenHash().getBytes(StandardCharsets.UTF_8));
 
         if (!matches) {
+            int attempts = req.getFailedAttempts() + 1;
+            req.setFailedAttempts(attempts);
+            if (attempts >= MAX_FAILED_ATTEMPTS) {
+                req.setStatus(ResetRequestStatus.REJECTED);
+                req.setTokenHash(null);
+            }
+            resetRequestRepository.save(req);
             throw new BusinessRuleException("Invalid or expired reset code.");
         }
 

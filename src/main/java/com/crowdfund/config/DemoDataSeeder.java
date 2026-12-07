@@ -4,6 +4,7 @@ import com.crowdfund.entity.*;
 import com.crowdfund.repository.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -26,6 +27,9 @@ public class DemoDataSeeder {
 
     private static final Logger log = LoggerFactory.getLogger(DemoDataSeeder.class);
 
+    @Value("${crowdfund.seed.default-user-password:}")
+    private String defaultUserPassword;
+
     @Bean
     @Order(2)
     CommandLineRunner initDemoData(UserRepository userRepo,
@@ -35,28 +39,28 @@ public class DemoDataSeeder {
                                   CampaignUpdateRepository updateRepo,
                                   PasswordEncoder encoder) {
         return args -> {
-            // Only seed demo data if no campaigns exist
-            if (campaignRepo.count() > 0) {
+            // Only seed demo data if no campaigns exist and a demo password is configured
+            if (campaignRepo.count() > 0 || defaultUserPassword == null || defaultUserPassword.isBlank()) {
                 return;
             }
             log.info("Demo mode enabled: Seeding database with demo campaigns and users...");
 
             // ── Creators ─────────────────────────────────────────────
             User creator1 = new User("Rahul Sharma", "rahul@example.com",
-                    encoder.encode("password"), Role.CREATOR);
+                    encoder.encode(defaultUserPassword), Role.CREATOR);
             creator1 = userRepo.save(creator1);
 
             User creator2 = new User("Priya Patel", "priya@example.com",
-                    encoder.encode("password"), Role.CREATOR);
+                    encoder.encode(defaultUserPassword), Role.CREATOR);
             creator2 = userRepo.save(creator2);
 
             // ── Contributors ─────────────────────────────────────────
             User contrib1 = new User("Amit Kumar", "amit@example.com",
-                    encoder.encode("password"), Role.CONTRIBUTOR);
+                    encoder.encode(defaultUserPassword), Role.CONTRIBUTOR);
             contrib1 = userRepo.save(contrib1);
 
             User contrib2 = new User("Sneha Reddy", "sneha@example.com",
-                    encoder.encode("password"), Role.CONTRIBUTOR);
+                    encoder.encode(defaultUserPassword), Role.CONTRIBUTOR);
             contrib2 = userRepo.save(contrib2);
 
             // ── Campaigns ────────────────────────────────────────────

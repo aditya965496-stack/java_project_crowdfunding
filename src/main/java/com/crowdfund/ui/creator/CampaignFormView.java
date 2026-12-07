@@ -11,7 +11,6 @@ import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.datepicker.DatePicker;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.html.H2;
-import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.notification.NotificationVariant;
@@ -96,8 +95,7 @@ public class CampaignFormView extends VerticalLayout {
         uploadSection.setSpacing(true);
 
         upload.addSucceededListener(event -> {
-            try {
-                InputStream is = buffer.getInputStream();
+            try (InputStream is = buffer.getInputStream()) {
                 String savedPath = fileUploadService.storeCampaignImage(
                         is,
                         event.getFileName(),

@@ -44,7 +44,7 @@ public class CreatorMessagesView extends VerticalLayout {
         add(heading);
 
         for (Campaign campaign : campaigns) {
-            List<Message> messages = campaignService.getMessages(campaign.getId());
+            List<Message> messages = campaignService.getMessages(campaign.getId(), creator);
             if (messages.isEmpty()) continue;
 
             H3 campaignTitle = new H3(campaign.getTitle());

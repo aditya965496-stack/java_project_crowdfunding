@@ -70,4 +70,22 @@ class InputSanitizerTest {
         assertDoesNotThrow(() ->
                 InputSanitizer.validateFutureDeadline(LocalDate.now().plusDays(30), 365));
     }
+
+    @Test
+    @DisplayName("should reject unsafe image URLs and bound oversized inputs cleanly")
+    void shouldValidateSafeImageUrlsAndBoundInput() {
+        assertEquals("/uploads/campaigns/banner-1.png",
+                InputSanitizer.validateSafeImageUrl("/uploads/campaigns/banner-1.png"));
+        assertEquals("https://cdn.example.com/photo.jpg",
+                InputSanitizer.validateSafeImageUrl("https://cdn.example.com/photo.jpg"));
+        assertThrows(BusinessRuleException.class,
+                () -> InputSanitizer.validateSafeImageUrl("javascript:alert(1)"));
+        assertThrows(BusinessRuleException.class,
+                () -> InputSanitizer.validateSafeImageUrl("/uploads/payments/upi_123.png"));
+        assertThrows(BusinessRuleException.class,
+                () -> InputSanitizer.validateSafeImageUrl("http://169.254.169.254/latest/meta-data"));
+
+        String redosPayload = "<script>" + "a".repeat(25_000);
+        assertEquals("", InputSanitizer.sanitizeText(redosPayload));
+    }
 }

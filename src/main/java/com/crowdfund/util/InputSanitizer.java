@@ -4,37 +4,87 @@ import com.crowdfund.exception.BusinessRuleException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
  * Enterprise utility for rigorous input validation, sanitization,
- * and XSS / injection defense.
+ * and XSS / injection / ReDoS defense.
  */
 public final class InputSanitizer {
 
-    private static final Pattern HTML_TAG_PATTERN = Pattern.compile("<[^>]*>", Pattern.DOTALL);
-    private static final Pattern DANGEROUS_ATTRIBUTES = Pattern.compile("(?i)(javascript:|onerror|onload|onclick|onmouseover|eval\\()", Pattern.CASE_INSENSITIVE);
+    private static final int MAX_SANITIZE_LENGTH = 20_000;
+    private static final Pattern HTML_TAG_PATTERN = Pattern.compile("<[^<>]{0,2000}>");
+    private static final Pattern DANGEROUS_ATTRIBUTES = Pattern.compile("(?i)(javascript:|vbscript:|onerror|onload|onclick|onmouseover|eval\\()");
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[a-zA-Z0-9_+&*-]+(?:\\.[a-zA-Z0-9_+&*-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,7}$");
-    private static final Pattern PASSWORD_PATTERN = Pattern.compile("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{8,}$");
+    private static final Pattern SAFE_UPLOAD_IMAGE_PATH = Pattern.compile("^/uploads/campaigns/[a-zA-Z0-9._-]+$");
 
     private InputSanitizer() {
         // utility class
     }
 
     /**
-     * Sanitizes plain text by removing HTML markup, dangerous scripts, and leading/trailing whitespace.
+     * Sanitizes plain text in linear time by removing script/style blocks,
+     * HTML markup, dangerous attributes, and leading/trailing whitespace.
      */
     public static String sanitizeText(String input) {
         if (input == null) {
             return null;
         }
-        // Remove entire script and style tags along with their content
-        String cleaned = input.replaceAll("(?is)<script.*?</script>", "")
-                              .replaceAll("(?is)<style.*?</style>", "");
-        // Remove remaining HTML tags
+        String bounded = input.length() > MAX_SANITIZE_LENGTH
+                ? input.substring(0, MAX_SANITIZE_LENGTH)
+                : input;
+
+        String cleaned = stripTagBlocks(bounded, "script");
+        cleaned = stripTagBlocks(cleaned, "style");
         cleaned = HTML_TAG_PATTERN.matcher(cleaned).replaceAll("");
         cleaned = DANGEROUS_ATTRIBUTES.matcher(cleaned).replaceAll("");
         return cleaned.trim();
+    }
+
+    private static String stripTagBlocks(String input, String tagName) {
+        String lower = input.toLowerCase(Locale.ROOT);
+        String openPrefix = "<" + tagName;
+        String closeTag = "</" + tagName + ">";
+
+        StringBuilder sb = new StringBuilder(input.length());
+        int idx = 0;
+        while (idx < input.length()) {
+            int start = lower.indexOf(openPrefix, idx);
+            if (start < 0) {
+                sb.append(input, idx, input.length());
+                break;
+            }
+            sb.append(input, idx, start);
+            int end = lower.indexOf(closeTag, start + openPrefix.length());
+            if (end < 0) {
+                break;
+            }
+            idx = end + closeTag.length();
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Validates that a campaign image URL is either a safe local upload path or an HTTPS URL.
+     */
+    public static String validateSafeImageUrl(String imageUrl) {
+        if (imageUrl == null || imageUrl.isBlank()) {
+            return null;
+        }
+        String trimmed = imageUrl.trim();
+        if (trimmed.length() > 500 || trimmed.contains("..") || trimmed.contains("\\")
+                || trimmed.chars().anyMatch(Character::isWhitespace)) {
+            throw new BusinessRuleException("Invalid campaign image URL.");
+        }
+        if (SAFE_UPLOAD_IMAGE_PATH.matcher(trimmed).matches()) {
+            return trimmed;
+        }
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("https://") && lower.length() > 8) {
+            return trimmed;
+        }
+        throw new BusinessRuleException("Campaign image URL must be an uploaded campaign image or an HTTPS URL.");
     }
 
     /**
@@ -66,11 +116,11 @@ public final class InputSanitizer {
     }
 
     /**
-     * Password validation: minimum 4 characters, non-blank.
+     * Password validation: minimum 4 characters, maximum 128 characters, non-blank.
      */
     public static void validatePasswordStrength(String password) {
-        if (password == null || password.trim().length() < 4) {
-            throw new BusinessRuleException("Password must be at least 4 characters long.");
+        if (password == null || password.trim().length() < 4 || password.length() > 128) {
+            throw new BusinessRuleException("Password must be between 4 and 128 characters long.");
         }
     }
 

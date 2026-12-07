@@ -1,6 +1,5 @@
 package com.crowdfund.ui.common;
 
-import com.crowdfund.entity.Role;
 import com.crowdfund.entity.User;
 import com.crowdfund.security.AuthenticatedUser;
 import com.vaadin.flow.component.html.Div;

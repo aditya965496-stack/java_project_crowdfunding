@@ -42,6 +42,8 @@ public class SecurityConfig extends VaadinWebSecurity {
 
     @Override
     protected void configure(HttpSecurity http) throws Exception {
+        http.userDetailsService(userDetailsService);
+
         // Exempt stateless HMAC-signed webhook endpoints from CSRF
         http.csrf(csrf -> csrf.ignoringRequestMatchers("/api/webhooks/**"));
 
@@ -54,13 +56,24 @@ public class SecurityConfig extends VaadinWebSecurity {
                 .requestMatchers("/h2-console/**").hasRole("ADMIN")
         );
 
-       // Add rate-limiting filter
+        // Add rate-limiting filter
         http.addFilterBefore(rateLimitingFilter, UsernamePasswordAuthenticationFilter.class);
 
-        // Security headers
+        // Security headers including strict CSP
         http.headers(headers -> headers
                 .frameOptions(frame -> frame.sameOrigin())
                 .contentTypeOptions(content -> {})
+                .contentSecurityPolicy(csp -> csp.policyDirectives(
+                        "default-src 'self'; " +
+                        "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
+                        "style-src 'self' 'unsafe-inline'; " +
+                        "img-src 'self' data: blob: https:; " +
+                        "font-src 'self' data:; " +
+                        "connect-src 'self' ws: wss:; " +
+                        "object-src 'none'; " +
+                        "base-uri 'self'; " +
+                        "frame-ancestors 'self'"
+                ))
         );
 
         super.configure(http);

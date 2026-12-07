@@ -150,4 +150,32 @@ class PasswordResetServiceTest {
         assertThrows(BusinessRuleException.class, () ->
                 passwordResetService.completeReset("admin@crowdfund.com", "ANYCODE1", "newPass123"));
     }
+
+    @Test
+    @DisplayName("should lock out reset request after 5 failed guesses and declare noRollbackFor")
+    void shouldLockOutAfterFiveFailedGuesses() throws Exception {
+        var method = PasswordResetService.class.getMethod("completeReset", String.class, String.class, String.class);
+        var tx = method.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        assertNotNull(tx);
+        assertTrue(List.of(tx.noRollbackFor()).contains(BusinessRuleException.class));
+
+        PasswordResetRequest req = new PasswordResetRequest(contributor, "Locked test");
+        req.setStatus(ResetRequestStatus.APPROVED);
+        req.setTokenHash("0000000000000000000000000000000000000000000000000000000000000000");
+        req.setExpiresAt(LocalDateTime.now().plusMinutes(15));
+
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(contributor));
+        when(resetRequestRepository.findFirstByUserAndStatusInOrderByRequestedAtDesc(
+                eq(contributor), eq(List.of(ResetRequestStatus.APPROVED))))
+                .thenReturn(Optional.of(req));
+
+        for (int i = 1; i <= 5; i++) {
+            assertThrows(BusinessRuleException.class, () ->
+                    passwordResetService.completeReset("alice@example.com", "BADCODE1", "newPass123"));
+        }
+
+        assertEquals(5, req.getFailedAttempts());
+        assertEquals(ResetRequestStatus.REJECTED, req.getStatus());
+        assertNull(req.getTokenHash());
+    }
 }

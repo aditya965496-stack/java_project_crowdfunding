@@ -54,6 +54,8 @@ public interface ContributionRepository extends JpaRepository<Contribution, Long
 
     java.util.Optional<Contribution> findByUtrNumber(String utrNumber);
 
+    java.util.Optional<Contribution> findByPaymentScreenshotPath(String paymentScreenshotPath);
+
     java.util.Optional<Contribution> findByIdempotencyKey(String idempotencyKey);
 
     java.util.Optional<Contribution> findByTransactionId(String transactionId);
